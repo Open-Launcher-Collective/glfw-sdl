@@ -1359,6 +1359,7 @@ extern "C" {
 #define GLFW_PLATFORM_WAYLAND       0x00060003
 #define GLFW_PLATFORM_X11           0x00060004
 #define GLFW_PLATFORM_NULL          0x00060005
+#define GLFW_PLATFORM_SDL3          0x00070000// Don't follow iterate convention since upstream may add more
 /*! @} */
 
 /* Reserved platform define for external Emscripten ports: 0x00060006
