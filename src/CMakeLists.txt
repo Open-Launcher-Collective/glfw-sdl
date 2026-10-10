@@ -64,6 +64,13 @@ if (GLFW_BUILD_X11 OR GLFW_BUILD_WAYLAND)
     target_sources(glfw PRIVATE posix_poll.h posix_poll.c)
 endif()
 
+if (GLFW_BUILD_SDL3)
+    target_compile_definitions(glfw PRIVATE _GLFW_SDL3)
+    target_sources(glfw PRIVATE sdl_platform.h sdl_init.c
+                                sdl_monitor.c sdl_window.c
+                                sdl_joystick.h sdl_joystick.c)
+endif()
+
 if (GLFW_BUILD_WAYLAND)
     include(CheckIncludeFiles)
     include(CheckFunctionExists)
@@ -274,6 +281,26 @@ endif()
 # Workaround for -std=c99 on Linux disabling _DEFAULT_SOURCE (POSIX 2008 and more)
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_definitions(glfw PRIVATE _DEFAULT_SOURCE)
+endif()
+
+if (GLFW_BUILD_SDL3)
+    find_package(SDL3 REQUIRED)
+
+    if (NOT TARGET SDL3::SDL3)
+        set(SDL_SHARED ON CACHE BOOL "Build SDL as a shared library")
+        set(SDL_STATIC OFF CACHE BOOL "Build SDL as a static library")
+
+        add_subdirectory(
+            "${GLFW_SOURCE_DIR}/deps/SDL3"
+            EXCLUDE_FROM_ALL
+        )
+    endif()
+
+    if (NOT TARGET SDL3::SDL3)
+        message(FATAL_ERROR "SDL3 was not found on the system or as submodule in deps/SDL3")
+    endif()
+
+    target_link_libraries(glfw PRIVATE SDL3::SDL3)
 endif()
 
 if (GLFW_BUILD_SHARED_LIBRARY)
