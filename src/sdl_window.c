@@ -27,6 +27,8 @@
 
 #include "internal.h"
 
+#if defined(_GLFW_SDL3)
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -105,6 +107,32 @@ static int createNativeWindow(_GLFWwindow* window,
 
     return GLFW_TRUE;
 }
+
+SDL_Surface* glfwImageToSDLSurface(const GLFWimage* image)
+{
+    if (!image || !image->pixels || image->width <= 0 || image->height <= 0)
+        return NULL;
+
+    return SDL_CreateSurfaceFrom(
+        image->width,
+        image->height,
+        SDL_PIXELFORMAT_RGBA32,
+        image->pixels,
+        image->width * 4
+    );
+}
+
+static bool SDLCALL watch_events(void *userdata, SDL_Event *e)
+{
+    if (e->type == SDL_EVENT_WINDOW_MOUSE_ENTER) {
+        const _GLFWwindow *GLFWwindow = userdata;
+        if (e->window.windowID == SDL_GetWindowID(GLFWwindow->sdl3.sdl_window))
+            SDL_SetCursor(GLFWwindow->cursor->sdl3.sdl3_cursor);
+    }
+
+    return true; // dont consume the event, just watch
+}
+
 
 
 //////////////////////////////////////////////////////////////////////////
@@ -418,13 +446,14 @@ void _glfwSetWindowOpacitySDL3(_GLFWwindow* window, float opacity)
     window->null.opacity = opacity;
 }
 
+// SDL has no "raw" API
 void _glfwSetRawMouseMotionSDL3(_GLFWwindow *window, GLFWbool enabled)
 {
 }
 
 GLFWbool _glfwRawMouseMotionSupportedSDL3(void)
 {
-    return GLFW_TRUE;
+    return GLFW_FALSE;
 }
 
 void _glfwShowWindowSDL3(_GLFWwindow* window)
@@ -503,40 +532,122 @@ void _glfwPostEmptyEventSDL3(void)
 
 void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos)
 {
+    float x, y;
+    SDL_GetMouseState(&x, &y);
+
     if (xpos)
-        *xpos = _glfw.null.xcursor - window->null.xpos;
+        *xpos = (double) x;
     if (ypos)
-        *ypos = _glfw.null.ycursor - window->null.ypos;
+        *ypos = (double) y;
 }
 
 void _glfwSetCursorPosSDL3(_GLFWwindow* window, double x, double y)
 {
-    _glfw.null.xcursor = window->null.xpos + (int) x;
-    _glfw.null.ycursor = window->null.ypos + (int) y;
+    /* TODO: Fix SDL3 side, it does not implement mouse->MoveCursor|WarpMouse for SDL_androidmouse.c,
+     * this function will do nothing on android. See SDL_PerformWarpMouseInWindow.
+
+     * Furthermore, SDLActivity implementation uses native system mouse, which cannot be moved around without adb.
+     * This issue can be mitigated by modifying SDLActivity to instead create its own emulated cursor.
+     * Perhaps make this configurable, to swap between system and emulated cursor, because some devices act weird
+     * and system cursor would be the workaround for those devices.
+    */
+    SDL_WarpMouseInWindow(window->sdl3.sdl_window, x, y);
 }
 
 void _glfwSetCursorModeSDL3(_GLFWwindow* window, int mode)
 {
+    SDL_Window* sdlWindow = window->sdl3.sdl_window;
+
+    // Clear past state. A bit inefficient but probably not a big deal.
+    SDL_SetWindowRelativeMouseMode(sdlWindow, false);
+    SDL_SetWindowMouseGrab(sdlWindow, false);
+
+    switch (mode)
+    {
+        case GLFW_CURSOR_NORMAL:
+            SDL_ShowCursor();
+            break;
+
+        case GLFW_CURSOR_HIDDEN:
+            SDL_HideCursor();
+            break;
+
+        case GLFW_CURSOR_CAPTURED:
+            SDL_ShowCursor();
+            SDL_SetWindowMouseGrab(sdlWindow, true);
+            break;
+
+        case GLFW_CURSOR_DISABLED:
+            SDL_SetWindowRelativeMouseMode(sdlWindow, true);
+            break;
+        default:; // mode is guaranteed to be valid
+    }
 }
 
 GLFWbool _glfwCreateCursorSDL3(_GLFWcursor* cursor,
                                const GLFWimage* image,
                                int xhot, int yhot)
 {
-    return GLFW_TRUE;
+    cursor->sdl3.sdl3_cursor = SDL_CreateColorCursor(glfwImageToSDLSurface(image), xhot, yhot);
+    if (cursor->sdl3.sdl3_cursor) {
+        return GLFW_TRUE;
+    }
+    _glfwInputError(GLFW_PLATFORM_ERROR, SDL_GetError());
+    return GLFW_FALSE;
 }
 
 GLFWbool _glfwCreateStandardCursorSDL3(_GLFWcursor* cursor, int shape)
 {
-    return GLFW_TRUE;
+    switch (shape) {
+        case GLFW_ARROW_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_DEFAULT;
+        case GLFW_IBEAM_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_TEXT;
+        case GLFW_CROSSHAIR_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_CROSSHAIR;
+        case GLFW_POINTING_HAND_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_POINTER;
+        case GLFW_RESIZE_EW_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_EW_RESIZE;
+        case GLFW_RESIZE_NS_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_NS_RESIZE;
+        case GLFW_RESIZE_NWSE_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_NWSE_RESIZE;
+        case GLFW_RESIZE_NESW_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_NESW_RESIZE;
+        case GLFW_RESIZE_ALL_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_MOVE;
+        case GLFW_NOT_ALLOWED_CURSOR:
+            shape = SDL_SYSTEM_CURSOR_NOT_ALLOWED;
+        default:; // shape guaranteed to be valid
+    }
+    cursor->sdl3.sdl3_cursor = SDL_CreateSystemCursor(shape);
+    if (cursor->sdl3.sdl3_cursor) {
+        return GLFW_TRUE;
+    }
+    _glfwInputError(GLFW_PLATFORM_ERROR, SDL_GetError());
+    return GLFW_FALSE;
 }
 
 void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
 {
+    // GLFW runs glfwSetCursor(window, NULL) for every window that had it set as the cursor before calling us
+    // SDL transfers to default cursor upon destruction of in-use cursor
+    // This has been fully handled, we can safely destroy it now
+    SDL_DestroyCursor(cursor->sdl3.sdl3_cursor);
 }
 
 void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor)
 {
+    // window->cursor == cursor. The 2nd argument is redundant yeah.
+
+    if (!cursor) { // If NULL, unset the cursor.
+        SDL_RemoveEventWatch(watch_events, window);
+        SDL_SetCursor(SDL_GetDefaultCursor());
+    }
+
+    // There is no way to have the "per-window" behaviour cleanly, so use events to swap cursors
+    if (!SDL_AddEventWatch(watch_events, window)) _glfwInputError(GLFW_PLATFORM_ERROR, SDL_GetError());
 }
 
 void _glfwSetClipboardStringSDL3(const char* string)
@@ -576,129 +687,13 @@ const char* _glfwGetScancodeNameSDL3(int scancode)
         _glfwInputError(GLFW_INVALID_VALUE, "Invalid scancode %i", scancode);
         return NULL;
     }
-
-    switch (scancode)
-    {
-        case GLFW_NULL_SC_APOSTROPHE:
-            return "'";
-        case GLFW_NULL_SC_COMMA:
-            return ",";
-        case GLFW_NULL_SC_MINUS:
-        case GLFW_NULL_SC_KP_SUBTRACT:
-            return "-";
-        case GLFW_NULL_SC_PERIOD:
-        case GLFW_NULL_SC_KP_DECIMAL:
-            return ".";
-        case GLFW_NULL_SC_SLASH:
-        case GLFW_NULL_SC_KP_DIVIDE:
-            return "/";
-        case GLFW_NULL_SC_SEMICOLON:
-            return ";";
-        case GLFW_NULL_SC_EQUAL:
-        case GLFW_NULL_SC_KP_EQUAL:
-            return "=";
-        case GLFW_NULL_SC_LEFT_BRACKET:
-            return "[";
-        case GLFW_NULL_SC_RIGHT_BRACKET:
-            return "]";
-        case GLFW_NULL_SC_KP_MULTIPLY:
-            return "*";
-        case GLFW_NULL_SC_KP_ADD:
-            return "+";
-        case GLFW_NULL_SC_BACKSLASH:
-        case GLFW_NULL_SC_WORLD_1:
-        case GLFW_NULL_SC_WORLD_2:
-            return "\\";
-        case GLFW_NULL_SC_0:
-        case GLFW_NULL_SC_KP_0:
-            return "0";
-        case GLFW_NULL_SC_1:
-        case GLFW_NULL_SC_KP_1:
-            return "1";
-        case GLFW_NULL_SC_2:
-        case GLFW_NULL_SC_KP_2:
-            return "2";
-        case GLFW_NULL_SC_3:
-        case GLFW_NULL_SC_KP_3:
-            return "3";
-        case GLFW_NULL_SC_4:
-        case GLFW_NULL_SC_KP_4:
-            return "4";
-        case GLFW_NULL_SC_5:
-        case GLFW_NULL_SC_KP_5:
-            return "5";
-        case GLFW_NULL_SC_6:
-        case GLFW_NULL_SC_KP_6:
-            return "6";
-        case GLFW_NULL_SC_7:
-        case GLFW_NULL_SC_KP_7:
-            return "7";
-        case GLFW_NULL_SC_8:
-        case GLFW_NULL_SC_KP_8:
-            return "8";
-        case GLFW_NULL_SC_9:
-        case GLFW_NULL_SC_KP_9:
-            return "9";
-        case GLFW_NULL_SC_A:
-            return "a";
-        case GLFW_NULL_SC_B:
-            return "b";
-        case GLFW_NULL_SC_C:
-            return "c";
-        case GLFW_NULL_SC_D:
-            return "d";
-        case GLFW_NULL_SC_E:
-            return "e";
-        case GLFW_NULL_SC_F:
-            return "f";
-        case GLFW_NULL_SC_G:
-            return "g";
-        case GLFW_NULL_SC_H:
-            return "h";
-        case GLFW_NULL_SC_I:
-            return "i";
-        case GLFW_NULL_SC_J:
-            return "j";
-        case GLFW_NULL_SC_K:
-            return "k";
-        case GLFW_NULL_SC_L:
-            return "l";
-        case GLFW_NULL_SC_M:
-            return "m";
-        case GLFW_NULL_SC_N:
-            return "n";
-        case GLFW_NULL_SC_O:
-            return "o";
-        case GLFW_NULL_SC_P:
-            return "p";
-        case GLFW_NULL_SC_Q:
-            return "q";
-        case GLFW_NULL_SC_R:
-            return "r";
-        case GLFW_NULL_SC_S:
-            return "s";
-        case GLFW_NULL_SC_T:
-            return "t";
-        case GLFW_NULL_SC_U:
-            return "u";
-        case GLFW_NULL_SC_V:
-            return "v";
-        case GLFW_NULL_SC_W:
-            return "w";
-        case GLFW_NULL_SC_X:
-            return "x";
-        case GLFW_NULL_SC_Y:
-            return "y";
-        case GLFW_NULL_SC_Z:
-            return "z";
-    }
-
-    return NULL;
+    const char* name = SDL_GetScancodeName(scancode);
+    return name[0] != '\0' ? name : NULL;
 }
 
 int _glfwGetKeyScancodeSDL3(int key)
 {
-    return _glfw.null.scancodes[key];
+    return _glfw.sdl3.scancodes[key];
 }
 
 void _glfwGetRequiredInstanceExtensionsSDL3(char** extensions)
@@ -747,3 +742,4 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
     return err;
 }
 
+#endif // _GLFW_SDL3
