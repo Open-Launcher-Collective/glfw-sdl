@@ -27,16 +27,18 @@
 // TODO: Remove if not needed, see platform.h sdl_platform.h and sdl_joystick.h for removal
 #define GLFW_SDL3_WINDOW_STATE          _GLFWwindowSDL3 sdl3;
 #define GLFW_SDL3_LIBRARY_WINDOW_STATE  _GLFWlibrarySDL3 sdl3;
-#define GLFW_SDL3_MONITOR_STATE         _GLFWmonitorSDL3 sdl3;
 
-#define GLFW_SDL3_CURSOR_STATE
-#include <SDL3/SDL_video.h>
+#define GLFW_SDL3_MONITOR_STATE         _GLFWmonitorSDL3 sdl3;
+#define GLFW_SDL3_CURSOR_STATE          _GLFWcursorSDL3 sdl3;
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
 
 // SDL3-specific per-window data
 //
 typedef struct _GLFWwindowSDL3
 {
-    SDL_Window *window;
+    SDL_Window *sdl_window;
 } _GLFWwindowSDL3;
 
 // SDL3-specific per-monitor data
@@ -46,11 +48,21 @@ typedef struct _GLFWmonitorSDL3
 
 } _GLFWmonitorSDL3;
 
+// SDL3-specific per-cursor data
+//
+typedef struct _GLFWcursorSDL3
+{
+    SDL_Cursor *sdl3_cursor;
+} _GLFWcursorSDL3;
+
 // SDL3-specific global data
 //
 typedef struct _GLFWlibrarySDL3
 {
-
+    // SDL Scancode to GLFW key LUT
+    short int        keycodes[SDL_SCANCODE_COUNT];
+    // GLFW key to SDL Scancode LUT
+    SDL_Scancode         scancodes[GLFW_KEY_LAST + 1];
 } _GLFWlibrarySDL3;
 
 void _glfwPollMonitorsSDL3(void);
