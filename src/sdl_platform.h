@@ -1,0 +1,131 @@
+//========================================================================
+// GLFW 3.6 - www.glfw.org
+//------------------------------------------------------------------------
+// Copyright (c) 2016 Google Inc.
+// Copyright (c) 2016-2017 Camilla Löwy <elmindreda@glfw.org>
+//
+// This software is provided 'as-is', without any express or implied
+// warranty. In no event will the authors be held liable for any damages
+// arising from the use of this software.
+//
+// Permission is granted to anyone to use this software for any purpose,
+// including commercial applications, and to alter it and redistribute it
+// freely, subject to the following restrictions:
+//
+// 1. The origin of this software must not be misrepresented; you must not
+//    claim that you wrote the original software. If you use this software
+//    in a product, an acknowledgment in the product documentation would
+//    be appreciated but is not required.
+//
+// 2. Altered source versions must be plainly marked as such, and must not
+//    be misrepresented as being the original software.
+//
+// 3. This notice may not be removed or altered from any source
+//    distribution.
+//
+//========================================================================
+// TODO: Remove if not needed, see platform.h sdl_platform.h and sdl_joystick.h for removal
+#define GLFW_SDL3_WINDOW_STATE          _GLFWwindowSDL3 sdl3;
+#define GLFW_SDL3_LIBRARY_WINDOW_STATE  _GLFWlibrarySDL3 sdl3;
+#define GLFW_SDL3_MONITOR_STATE         _GLFWmonitorSDL3 sdl3;
+
+#define GLFW_SDL3_CURSOR_STATE
+#include <SDL3/SDL_video.h>
+
+// SDL3-specific per-window data
+//
+typedef struct _GLFWwindowSDL3
+{
+    SDL_Window *window;
+} _GLFWwindowSDL3;
+
+// SDL3-specific per-monitor data
+//
+typedef struct _GLFWmonitorSDL3
+{
+
+} _GLFWmonitorSDL3;
+
+// SDL3-specific global data
+//
+typedef struct _GLFWlibrarySDL3
+{
+
+} _GLFWlibrarySDL3;
+
+void _glfwPollMonitorsSDL3(void);
+
+GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform);
+int _glfwInitSDL3(void);
+void _glfwTerminateSDL3(void);
+
+void _glfwFreeMonitorSDL3(_GLFWmonitor* monitor);
+void _glfwGetMonitorPosSDL3(_GLFWmonitor* monitor, int* xpos, int* ypos);
+void _glfwGetMonitorContentScaleSDL3(_GLFWmonitor* monitor, float* xscale, float* yscale);
+void _glfwGetMonitorWorkareaSDL3(_GLFWmonitor* monitor, int* xpos, int* ypos, int* width, int* height);
+GLFWvidmode* _glfwGetVideoModesSDL3(_GLFWmonitor* monitor, int* found);
+GLFWbool _glfwGetVideoModeSDL3(_GLFWmonitor* monitor, GLFWvidmode* mode);
+GLFWbool _glfwGetGammaRampSDL3(_GLFWmonitor* monitor, GLFWgammaramp* ramp);
+void _glfwSetGammaRampSDL3(_GLFWmonitor* monitor, const GLFWgammaramp* ramp);
+
+GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window, const _GLFWwndconfig* wndconfig, const _GLFWctxconfig* ctxconfig, const _GLFWfbconfig* fbconfig);
+void _glfwDestroyWindowSDL3(_GLFWwindow* window);
+void _glfwSetWindowTitleSDL3(_GLFWwindow* window, const char* title);
+void _glfwSetWindowIconSDL3(_GLFWwindow* window, int count, const GLFWimage* images);
+void _glfwSetWindowMonitorSDL3(_GLFWwindow* window, _GLFWmonitor* monitor, int xpos, int ypos, int width, int height, int refreshRate);
+void _glfwGetWindowPosSDL3(_GLFWwindow* window, int* xpos, int* ypos);
+void _glfwSetWindowPosSDL3(_GLFWwindow* window, int xpos, int ypos);
+void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height);
+void _glfwSetWindowSizeSDL3(_GLFWwindow* window, int width, int height);
+void _glfwSetWindowSizeLimitsSDL3(_GLFWwindow* window, int minwidth, int minheight, int maxwidth, int maxheight);
+void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int n, int d);
+void _glfwGetFramebufferSizeSDL3(_GLFWwindow* window, int* width, int* height);
+void _glfwGetWindowFrameSizeSDL3(_GLFWwindow* window, int* left, int* top, int* right, int* bottom);
+void _glfwGetWindowContentScaleSDL3(_GLFWwindow* window, float* xscale, float* yscale);
+void _glfwIconifyWindowSDL3(_GLFWwindow* window);
+void _glfwRestoreWindowSDL3(_GLFWwindow* window);
+void _glfwMaximizeWindowSDL3(_GLFWwindow* window);
+GLFWbool _glfwWindowMaximizedSDL3(_GLFWwindow* window);
+GLFWbool _glfwWindowHoveredSDL3(_GLFWwindow* window);
+GLFWbool _glfwFramebufferTransparentSDL3(_GLFWwindow* window);
+void _glfwSetWindowResizableSDL3(_GLFWwindow* window, GLFWbool enabled);
+void _glfwSetWindowDecoratedSDL3(_GLFWwindow* window, GLFWbool enabled);
+void _glfwSetWindowFloatingSDL3(_GLFWwindow* window, GLFWbool enabled);
+void _glfwSetWindowMousePassthroughSDL3(_GLFWwindow* window, GLFWbool enabled);
+float _glfwGetWindowOpacitySDL3(_GLFWwindow* window);
+void _glfwSetWindowOpacitySDL3(_GLFWwindow* window, float opacity);
+void _glfwSetRawMouseMotionSDL3(_GLFWwindow *window, GLFWbool enabled);
+GLFWbool _glfwRawMouseMotionSupportedSDL3(void);
+void _glfwShowWindowSDL3(_GLFWwindow* window);
+void _glfwRequestWindowAttentionSDL3(_GLFWwindow* window);
+void _glfwHideWindowSDL3(_GLFWwindow* window);
+void _glfwFocusWindowSDL3(_GLFWwindow* window);
+GLFWbool _glfwWindowFocusedSDL3(_GLFWwindow* window);
+GLFWbool _glfwWindowIconifiedSDL3(_GLFWwindow* window);
+GLFWbool _glfwWindowVisibleSDL3(_GLFWwindow* window);
+void _glfwPollEventsSDL3(void);
+void _glfwWaitEventsSDL3(void);
+void _glfwWaitEventsTimeoutSDL3(double timeout);
+void _glfwPostEmptyEventSDL3(void);
+void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos);
+void _glfwSetCursorPosSDL3(_GLFWwindow* window, double x, double y);
+void _glfwSetCursorModeSDL3(_GLFWwindow* window, int mode);
+GLFWbool _glfwCreateCursorSDL3(_GLFWcursor* cursor, const GLFWimage* image, int xhot, int yhot);
+GLFWbool _glfwCreateStandardCursorSDL3(_GLFWcursor* cursor, int shape);
+void _glfwDestroyCursorSDL3(_GLFWcursor* cursor);
+void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor);
+void _glfwSetClipboardStringSDL3(const char* string);
+const char* _glfwGetClipboardStringSDL3(void);
+const char* _glfwGetScancodeNameSDL3(int scancode);
+int _glfwGetKeyScancodeSDL3(int key);
+
+EGLenum _glfwGetEGLPlatformSDL3(EGLint** attribs);
+EGLNativeDisplayType _glfwGetEGLNativeDisplaySDL3(void);
+EGLNativeWindowType _glfwGetEGLNativeWindowSDL3(_GLFWwindow* window);
+
+void _glfwGetRequiredInstanceExtensionsSDL3(char** extensions);
+GLFWbool _glfwGetPhysicalDevicePresentationSupportSDL3(VkInstance instance, VkPhysicalDevice device, uint32_t queuefamily);
+VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance, _GLFWwindow* window, const VkAllocationCallbacks* allocator, VkSurfaceKHR* surface);
+
+void _glfwPollMonitorsSDL3(void);
+
