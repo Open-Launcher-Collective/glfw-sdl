@@ -52,8 +52,8 @@ static void applySizeLimits(_GLFWwindow* window, int* width, int* height)
 static void fitToMonitor(_GLFWwindow* window)
 {
     GLFWvidmode mode;
-    _glfwGetVideoModeNull(window->monitor, &mode);
-    _glfwGetMonitorPosNull(window->monitor,
+    _glfwGetVideoModeSDL3(window->monitor, &mode);
+    _glfwGetMonitorPosSDL3(window->monitor,
                            &window->null.xpos,
                            &window->null.ypos);
     window->null.width = mode.width;
@@ -111,7 +111,7 @@ static int createNativeWindow(_GLFWwindow* window,
 //////                       GLFW platform API                      //////
 //////////////////////////////////////////////////////////////////////////
 
-GLFWbool _glfwCreateWindowNull(_GLFWwindow* window,
+GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                                const _GLFWwndconfig* wndconfig,
                                const _GLFWctxconfig* ctxconfig,
                                const _GLFWfbconfig* fbconfig)
@@ -142,12 +142,12 @@ GLFWbool _glfwCreateWindowNull(_GLFWwindow* window,
     }
 
     if (wndconfig->mousePassthrough)
-        _glfwSetWindowMousePassthroughNull(window, GLFW_TRUE);
+        _glfwSetWindowMousePassthroughSDL3(window, GLFW_TRUE);
 
     if (window->monitor)
     {
-        _glfwShowWindowNull(window);
-        _glfwFocusWindowNull(window);
+        _glfwShowWindowSDL3(window);
+        _glfwFocusWindowSDL3(window);
         acquireMonitor(window);
 
         if (wndconfig->centerCursor)
@@ -157,16 +157,16 @@ GLFWbool _glfwCreateWindowNull(_GLFWwindow* window,
     {
         if (wndconfig->visible)
         {
-            _glfwShowWindowNull(window);
+            _glfwShowWindowSDL3(window);
             if (wndconfig->focused)
-                _glfwFocusWindowNull(window);
+                _glfwFocusWindowSDL3(window);
         }
     }
 
     return GLFW_TRUE;
 }
 
-void _glfwDestroyWindowNull(_GLFWwindow* window)
+void _glfwDestroyWindowSDL3(_GLFWwindow* window)
 {
     if (window->monitor)
         releaseMonitor(window);
@@ -178,15 +178,15 @@ void _glfwDestroyWindowNull(_GLFWwindow* window)
         window->context.destroy(window);
 }
 
-void _glfwSetWindowTitleNull(_GLFWwindow* window, const char* title)
+void _glfwSetWindowTitleSDL3(_GLFWwindow* window, const char* title)
 {
 }
 
-void _glfwSetWindowIconNull(_GLFWwindow* window, int count, const GLFWimage* images)
+void _glfwSetWindowIconSDL3(_GLFWwindow* window, int count, const GLFWimage* images)
 {
 }
 
-void _glfwSetWindowMonitorNull(_GLFWwindow* window,
+void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
                                _GLFWmonitor* monitor,
                                int xpos, int ypos,
                                int width, int height,
@@ -196,8 +196,8 @@ void _glfwSetWindowMonitorNull(_GLFWwindow* window,
     {
         if (!monitor)
         {
-            _glfwSetWindowPosNull(window, xpos, ypos);
-            _glfwSetWindowSizeNull(window, width, height);
+            _glfwSetWindowPosSDL3(window, xpos, ypos);
+            _glfwSetWindowSizeSDL3(window, width, height);
         }
 
         return;
@@ -216,12 +216,12 @@ void _glfwSetWindowMonitorNull(_GLFWwindow* window,
     }
     else
     {
-        _glfwSetWindowPosNull(window, xpos, ypos);
-        _glfwSetWindowSizeNull(window, width, height);
+        _glfwSetWindowPosSDL3(window, xpos, ypos);
+        _glfwSetWindowSizeSDL3(window, width, height);
     }
 }
 
-void _glfwGetWindowPosNull(_GLFWwindow* window, int* xpos, int* ypos)
+void _glfwGetWindowPosSDL3(_GLFWwindow* window, int* xpos, int* ypos)
 {
     if (xpos)
         *xpos = window->null.xpos;
@@ -229,7 +229,7 @@ void _glfwGetWindowPosNull(_GLFWwindow* window, int* xpos, int* ypos)
         *ypos = window->null.ypos;
 }
 
-void _glfwSetWindowPosNull(_GLFWwindow* window, int xpos, int ypos)
+void _glfwSetWindowPosSDL3(_GLFWwindow* window, int xpos, int ypos)
 {
     if (window->monitor)
         return;
@@ -242,7 +242,7 @@ void _glfwSetWindowPosNull(_GLFWwindow* window, int xpos, int ypos)
     }
 }
 
-void _glfwGetWindowSizeNull(_GLFWwindow* window, int* width, int* height)
+void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height)
 {
     if (width)
         *width = window->null.width;
@@ -250,7 +250,7 @@ void _glfwGetWindowSizeNull(_GLFWwindow* window, int* width, int* height)
         *height = window->null.height;
 }
 
-void _glfwSetWindowSizeNull(_GLFWwindow* window, int width, int height)
+void _glfwSetWindowSizeSDL3(_GLFWwindow* window, int width, int height)
 {
     if (window->monitor)
         return;
@@ -265,25 +265,25 @@ void _glfwSetWindowSizeNull(_GLFWwindow* window, int width, int height)
     }
 }
 
-void _glfwSetWindowSizeLimitsNull(_GLFWwindow* window,
+void _glfwSetWindowSizeLimitsSDL3(_GLFWwindow* window,
                                   int minwidth, int minheight,
                                   int maxwidth, int maxheight)
 {
     int width = window->null.width;
     int height = window->null.height;
     applySizeLimits(window, &width, &height);
-    _glfwSetWindowSizeNull(window, width, height);
+    _glfwSetWindowSizeSDL3(window, width, height);
 }
 
-void _glfwSetWindowAspectRatioNull(_GLFWwindow* window, int n, int d)
+void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int n, int d)
 {
     int width = window->null.width;
     int height = window->null.height;
     applySizeLimits(window, &width, &height);
-    _glfwSetWindowSizeNull(window, width, height);
+    _glfwSetWindowSizeSDL3(window, width, height);
 }
 
-void _glfwGetFramebufferSizeNull(_GLFWwindow* window, int* width, int* height)
+void _glfwGetFramebufferSizeSDL3(_GLFWwindow* window, int* width, int* height)
 {
     if (width)
         *width = window->null.width;
@@ -291,7 +291,7 @@ void _glfwGetFramebufferSizeNull(_GLFWwindow* window, int* width, int* height)
         *height = window->null.height;
 }
 
-void _glfwGetWindowFrameSizeNull(_GLFWwindow* window,
+void _glfwGetWindowFrameSizeSDL3(_GLFWwindow* window,
                                  int* left, int* top,
                                  int* right, int* bottom)
 {
@@ -319,7 +319,7 @@ void _glfwGetWindowFrameSizeNull(_GLFWwindow* window,
     }
 }
 
-void _glfwGetWindowContentScaleNull(_GLFWwindow* window, float* xscale, float* yscale)
+void _glfwGetWindowContentScaleSDL3(_GLFWwindow* window, float* xscale, float* yscale)
 {
     if (xscale)
         *xscale = 1.f;
@@ -327,7 +327,7 @@ void _glfwGetWindowContentScaleNull(_GLFWwindow* window, float* xscale, float* y
         *yscale = 1.f;
 }
 
-void _glfwIconifyWindowNull(_GLFWwindow* window)
+void _glfwIconifyWindowSDL3(_GLFWwindow* window)
 {
     if (_glfw.null.focusedWindow == window)
     {
@@ -345,7 +345,7 @@ void _glfwIconifyWindowNull(_GLFWwindow* window)
     }
 }
 
-void _glfwRestoreWindowNull(_GLFWwindow* window)
+void _glfwRestoreWindowSDL3(_GLFWwindow* window)
 {
     if (window->null.iconified)
     {
@@ -362,7 +362,7 @@ void _glfwRestoreWindowNull(_GLFWwindow* window)
     }
 }
 
-void _glfwMaximizeWindowNull(_GLFWwindow* window)
+void _glfwMaximizeWindowSDL3(_GLFWwindow* window)
 {
     if (!window->null.maximized)
     {
@@ -371,12 +371,12 @@ void _glfwMaximizeWindowNull(_GLFWwindow* window)
     }
 }
 
-GLFWbool _glfwWindowMaximizedNull(_GLFWwindow* window)
+GLFWbool _glfwWindowMaximizedSDL3(_GLFWwindow* window)
 {
     return window->null.maximized;
 }
 
-GLFWbool _glfwWindowHoveredNull(_GLFWwindow* window)
+GLFWbool _glfwWindowHoveredSDL3(_GLFWwindow* window)
 {
     return _glfw.null.xcursor >= window->null.xpos &&
            _glfw.null.ycursor >= window->null.ypos &&
@@ -384,59 +384,59 @@ GLFWbool _glfwWindowHoveredNull(_GLFWwindow* window)
            _glfw.null.ycursor <= window->null.ypos + window->null.height - 1;
 }
 
-GLFWbool _glfwFramebufferTransparentNull(_GLFWwindow* window)
+GLFWbool _glfwFramebufferTransparentSDL3(_GLFWwindow* window)
 {
     return window->null.transparent;
 }
 
-void _glfwSetWindowResizableNull(_GLFWwindow* window, GLFWbool enabled)
+void _glfwSetWindowResizableSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
     window->null.resizable = enabled;
 }
 
-void _glfwSetWindowDecoratedNull(_GLFWwindow* window, GLFWbool enabled)
+void _glfwSetWindowDecoratedSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
     window->null.decorated = enabled;
 }
 
-void _glfwSetWindowFloatingNull(_GLFWwindow* window, GLFWbool enabled)
+void _glfwSetWindowFloatingSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
     window->null.floating = enabled;
 }
 
-void _glfwSetWindowMousePassthroughNull(_GLFWwindow* window, GLFWbool enabled)
+void _glfwSetWindowMousePassthroughSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
 }
 
-float _glfwGetWindowOpacityNull(_GLFWwindow* window)
+float _glfwGetWindowOpacitySDL3(_GLFWwindow* window)
 {
     return window->null.opacity;
 }
 
-void _glfwSetWindowOpacityNull(_GLFWwindow* window, float opacity)
+void _glfwSetWindowOpacitySDL3(_GLFWwindow* window, float opacity)
 {
     window->null.opacity = opacity;
 }
 
-void _glfwSetRawMouseMotionNull(_GLFWwindow *window, GLFWbool enabled)
+void _glfwSetRawMouseMotionSDL3(_GLFWwindow *window, GLFWbool enabled)
 {
 }
 
-GLFWbool _glfwRawMouseMotionSupportedNull(void)
+GLFWbool _glfwRawMouseMotionSupportedSDL3(void)
 {
     return GLFW_TRUE;
 }
 
-void _glfwShowWindowNull(_GLFWwindow* window)
+void _glfwShowWindowSDL3(_GLFWwindow* window)
 {
     window->null.visible = GLFW_TRUE;
 }
 
-void _glfwRequestWindowAttentionNull(_GLFWwindow* window)
+void _glfwRequestWindowAttentionSDL3(_GLFWwindow* window)
 {
 }
 
-void _glfwHideWindowNull(_GLFWwindow* window)
+void _glfwHideWindowSDL3(_GLFWwindow* window)
 {
     if (_glfw.null.focusedWindow == window)
     {
@@ -447,7 +447,7 @@ void _glfwHideWindowNull(_GLFWwindow* window)
     window->null.visible = GLFW_FALSE;
 }
 
-void _glfwFocusWindowNull(_GLFWwindow* window)
+void _glfwFocusWindowSDL3(_GLFWwindow* window)
 {
     _GLFWwindow* previous;
 
@@ -464,44 +464,44 @@ void _glfwFocusWindowNull(_GLFWwindow* window)
     {
         _glfwInputWindowFocus(previous, GLFW_FALSE);
         if (previous->monitor && previous->autoIconify)
-            _glfwIconifyWindowNull(previous);
+            _glfwIconifyWindowSDL3(previous);
     }
 
     _glfwInputWindowFocus(window, GLFW_TRUE);
 }
 
-GLFWbool _glfwWindowFocusedNull(_GLFWwindow* window)
+GLFWbool _glfwWindowFocusedSDL3(_GLFWwindow* window)
 {
     return _glfw.null.focusedWindow == window;
 }
 
-GLFWbool _glfwWindowIconifiedNull(_GLFWwindow* window)
+GLFWbool _glfwWindowIconifiedSDL3(_GLFWwindow* window)
 {
     return window->null.iconified;
 }
 
-GLFWbool _glfwWindowVisibleNull(_GLFWwindow* window)
+GLFWbool _glfwWindowVisibleSDL3(_GLFWwindow* window)
 {
     return window->null.visible;
 }
 
-void _glfwPollEventsNull(void)
+void _glfwPollEventsSDL3(void)
 {
 }
 
-void _glfwWaitEventsNull(void)
+void _glfwWaitEventsSDL3(void)
 {
 }
 
-void _glfwWaitEventsTimeoutNull(double timeout)
+void _glfwWaitEventsTimeoutSDL3(double timeout)
 {
 }
 
-void _glfwPostEmptyEventNull(void)
+void _glfwPostEmptyEventSDL3(void)
 {
 }
 
-void _glfwGetCursorPosNull(_GLFWwindow* window, double* xpos, double* ypos)
+void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos)
 {
     if (xpos)
         *xpos = _glfw.null.xcursor - window->null.xpos;
@@ -509,49 +509,49 @@ void _glfwGetCursorPosNull(_GLFWwindow* window, double* xpos, double* ypos)
         *ypos = _glfw.null.ycursor - window->null.ypos;
 }
 
-void _glfwSetCursorPosNull(_GLFWwindow* window, double x, double y)
+void _glfwSetCursorPosSDL3(_GLFWwindow* window, double x, double y)
 {
     _glfw.null.xcursor = window->null.xpos + (int) x;
     _glfw.null.ycursor = window->null.ypos + (int) y;
 }
 
-void _glfwSetCursorModeNull(_GLFWwindow* window, int mode)
+void _glfwSetCursorModeSDL3(_GLFWwindow* window, int mode)
 {
 }
 
-GLFWbool _glfwCreateCursorNull(_GLFWcursor* cursor,
+GLFWbool _glfwCreateCursorSDL3(_GLFWcursor* cursor,
                                const GLFWimage* image,
                                int xhot, int yhot)
 {
     return GLFW_TRUE;
 }
 
-GLFWbool _glfwCreateStandardCursorNull(_GLFWcursor* cursor, int shape)
+GLFWbool _glfwCreateStandardCursorSDL3(_GLFWcursor* cursor, int shape)
 {
     return GLFW_TRUE;
 }
 
-void _glfwDestroyCursorNull(_GLFWcursor* cursor)
+void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
 {
 }
 
-void _glfwSetCursorNull(_GLFWwindow* window, _GLFWcursor* cursor)
+void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor)
 {
 }
 
-void _glfwSetClipboardStringNull(const char* string)
+void _glfwSetClipboardStringSDL3(const char* string)
 {
     char* copy = _glfw_strdup(string);
     _glfw_free(_glfw.null.clipboardString);
     _glfw.null.clipboardString = copy;
 }
 
-const char* _glfwGetClipboardStringNull(void)
+const char* _glfwGetClipboardStringSDL3(void)
 {
     return _glfw.null.clipboardString;
 }
 
-EGLenum _glfwGetEGLPlatformNull(EGLint** attribs)
+EGLenum _glfwGetEGLPlatformSDL3(EGLint** attribs)
 {
     if (_glfw.egl.EXT_platform_base && _glfw.egl.MESA_platform_surfaceless)
         return EGL_PLATFORM_SURFACELESS_MESA;
@@ -559,17 +559,17 @@ EGLenum _glfwGetEGLPlatformNull(EGLint** attribs)
         return 0;
 }
 
-EGLNativeDisplayType _glfwGetEGLNativeDisplayNull(void)
+EGLNativeDisplayType _glfwGetEGLNativeDisplaySDL3(void)
 {
     return EGL_DEFAULT_DISPLAY;
 }
 
-EGLNativeWindowType _glfwGetEGLNativeWindowNull(_GLFWwindow* window)
+EGLNativeWindowType _glfwGetEGLNativeWindowSDL3(_GLFWwindow* window)
 {
     return 0;
 }
 
-const char* _glfwGetScancodeNameNull(int scancode)
+const char* _glfwGetScancodeNameSDL3(int scancode)
 {
     if (scancode < GLFW_NULL_SC_FIRST || scancode > GLFW_NULL_SC_LAST)
     {
@@ -696,12 +696,12 @@ const char* _glfwGetScancodeNameNull(int scancode)
     return NULL;
 }
 
-int _glfwGetKeyScancodeNull(int key)
+int _glfwGetKeyScancodeSDL3(int key)
 {
     return _glfw.null.scancodes[key];
 }
 
-void _glfwGetRequiredInstanceExtensionsNull(char** extensions)
+void _glfwGetRequiredInstanceExtensionsSDL3(char** extensions)
 {
     if (!_glfw.vk.KHR_surface || !_glfw.vk.EXT_headless_surface)
         return;
@@ -710,14 +710,14 @@ void _glfwGetRequiredInstanceExtensionsNull(char** extensions)
     extensions[1] = "VK_EXT_headless_surface";
 }
 
-GLFWbool _glfwGetPhysicalDevicePresentationSupportNull(VkInstance instance,
+GLFWbool _glfwGetPhysicalDevicePresentationSupportSDL3(VkInstance instance,
                                                        VkPhysicalDevice device,
                                                        uint32_t queuefamily)
 {
     return GLFW_TRUE;
 }
 
-VkResult _glfwCreateWindowSurfaceNull(VkInstance instance,
+VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
                                       _GLFWwindow* window,
                                       const VkAllocationCallbacks* allocator,
                                       VkSurfaceKHR* surface)
