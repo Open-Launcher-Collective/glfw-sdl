@@ -545,19 +545,32 @@ GLFWbool _glfwWindowVisibleSDL3(_GLFWwindow* window)
 
 void _glfwPollEventsSDL3(void)
 {
-    sdlCheckError(SDL_PollEvent());
+    SDL_Event event;
+    while (SDL_PollEvent(&event))
+    {
+        // TODO: Implement all of the events...
+        // SDL will produce the events based on its backend, we just have to process them into glfw calls for the app
+        // The intenal APIs you need are in input.c, they trigger the callbacks for you too, dw about them
+        // processSDLEvent(event)
+    }
 }
 
 void _glfwWaitEventsSDL3(void)
 {
+    sdlCheckError(SDL_WaitEvent(NULL)); // Wait. Passing NULL means it won't take from the event queue
+    _glfwPollEventsSDL3(); // Consume all events, as needed by GLFW spec
 }
 
 void _glfwWaitEventsTimeoutSDL3(double timeout)
 {
+    if (!SDL_WaitEventTimeout(NULL, timeout)) return; // False means timeout. There are no events queued in this case.
+    _glfwPollEventsSDL3(); // Consume all events, as needed by GLFW spec
 }
 
 void _glfwPostEmptyEventSDL3(void)
 {
+    SDL_Event event;
+    SDL_PushEvent(&event); // Note: This is subject to event filter, don't set it!
 }
 
 void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos)
