@@ -272,9 +272,13 @@ typedef GLFWglproc (GLAPIENTRY * PFN_OSMesaGetProcAddress)(const char*);
 
 #define VK_NULL_HANDLE 0
 
+// SDL_vulkan.h has its own version of these.
+#ifndef SDL_vulkan_h_
 typedef void* VkInstance;
 typedef void* VkPhysicalDevice;
 typedef uint64_t VkSurfaceKHR;
+#endif
+
 typedef uint32_t VkFlags;
 typedef uint32_t VkBool32;
 

@@ -51,11 +51,13 @@ GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform)
         .getKeyScancode = _glfwGetKeyScancodeSDL3,
         .setClipboardString = _glfwSetClipboardStringSDL3,
         .getClipboardString = _glfwGetClipboardStringSDL3,
+
         .initJoysticks = _glfwInitJoysticksSDL3,
         .terminateJoysticks = _glfwTerminateJoysticksSDL3,
         .pollJoystick = _glfwPollJoystickSDL3,
         .getMappingName = _glfwGetMappingNameSDL3,
         .updateGamepadGUID = _glfwUpdateGamepadGUIDSDL3,
+
         .freeMonitor = _glfwFreeMonitorSDL3,
         .getMonitorPos = _glfwGetMonitorPosSDL3,
         .getMonitorContentScale = _glfwGetMonitorContentScaleSDL3,
@@ -101,9 +103,9 @@ GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform)
         .waitEvents = _glfwWaitEventsSDL3,
         .waitEventsTimeout = _glfwWaitEventsTimeoutSDL3,
         .postEmptyEvent = _glfwPostEmptyEventSDL3,
-        .getEGLPlatform = _glfwGetEGLPlatformSDL3,
-        .getEGLNativeDisplay = _glfwGetEGLNativeDisplaySDL3,
-        .getEGLNativeWindow = _glfwGetEGLNativeWindowSDL3,
+        // .getEGLPlatform = _glfwGetEGLPlatformSDL3,
+        // .getEGLNativeDisplay = _glfwGetEGLNativeDisplaySDL3,
+        // .getEGLNativeWindow = _glfwGetEGLNativeWindowSDL3,
         .getRequiredInstanceExtensions = _glfwGetRequiredInstanceExtensionsSDL3,
         .getPhysicalDevicePresentationSupport = _glfwGetPhysicalDevicePresentationSupportSDL3,
         .createWindowSurface = _glfwCreateWindowSurfaceSDL3

@@ -25,6 +25,9 @@
 //
 //========================================================================
 
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h> // Must come BEFORE internal.h as it defines #include <SDL3/SDL.h>
+
 #include "internal.h"
 
 #if defined(_GLFW_SDL3)
@@ -108,26 +111,52 @@ static int createNativeWindow(_GLFWwindow* window,
     return GLFW_TRUE;
 }
 
+static bool sdlCheckError(bool succeeded)
+{
+    if (!succeeded)
+    {
+        const char* error = SDL_GetError();
+        if (error && *error)
+            _glfwInputError(GLFW_PLATFORM_ERROR, "%s", error);
+    }
+
+    return succeeded;
+}
+
+static const char* sdlCheckStringError(const char* value)
+{
+    if (!value || !*value)
+    {
+        const char* error = SDL_GetError();
+        if (error && *error)
+            _glfwInputError(GLFW_PLATFORM_ERROR, "%s", error);
+    }
+
+    return value;
+}
+
+
+
 SDL_Surface* glfwImageToSDLSurface(const GLFWimage* image)
 {
     if (!image || !image->pixels || image->width <= 0 || image->height <= 0)
         return NULL;
-
-    return SDL_CreateSurfaceFrom(
+    SDL_Surface* result = SDL_CreateSurfaceFrom(
         image->width,
         image->height,
         SDL_PIXELFORMAT_RGBA32,
         image->pixels,
         image->width * 4
     );
+    sdlCheckError(result);
+    return result;
 }
-
 static bool SDLCALL watch_events(void *userdata, SDL_Event *e)
 {
     if (e->type == SDL_EVENT_WINDOW_MOUSE_ENTER) {
         const _GLFWwindow *GLFWwindow = userdata;
         if (e->window.windowID == SDL_GetWindowID(GLFWwindow->sdl3.sdl_window))
-            SDL_SetCursor(GLFWwindow->cursor->sdl3.sdl3_cursor);
+            sdlCheckError(SDL_SetCursor(GLFWwindow->cursor->sdl3.sdl3_cursor));
     }
 
     return true; // dont consume the event, just watch
@@ -516,6 +545,7 @@ GLFWbool _glfwWindowVisibleSDL3(_GLFWwindow* window)
 
 void _glfwPollEventsSDL3(void)
 {
+    sdlCheckError(SDL_PollEvent());
 }
 
 void _glfwWaitEventsSDL3(void)
@@ -533,6 +563,8 @@ void _glfwPostEmptyEventSDL3(void)
 void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos)
 {
     float x, y;
+    // GLFW and SDL have the same thread safety rules here, main thread only.
+    // Documentation does not mention SDL_GetError() so don't check it.
     SDL_GetMouseState(&x, &y);
 
     if (xpos)
@@ -551,6 +583,8 @@ void _glfwSetCursorPosSDL3(_GLFWwindow* window, double x, double y)
      * Perhaps make this configurable, to swap between system and emulated cursor, because some devices act weird
      * and system cursor would be the workaround for those devices.
     */
+    // GLFW and SDL have the same thread safety rules here, main thread only.
+    // Documentation does not mention SDL_GetError() so don't check it.
     SDL_WarpMouseInWindow(window->sdl3.sdl_window, x, y);
 }
 
@@ -559,26 +593,26 @@ void _glfwSetCursorModeSDL3(_GLFWwindow* window, int mode)
     SDL_Window* sdlWindow = window->sdl3.sdl_window;
 
     // Clear past state. A bit inefficient but probably not a big deal.
-    SDL_SetWindowRelativeMouseMode(sdlWindow, false);
-    SDL_SetWindowMouseGrab(sdlWindow, false);
+    sdlCheckError(SDL_SetWindowRelativeMouseMode(sdlWindow, false));
+    sdlCheckError(SDL_SetWindowMouseGrab(sdlWindow, false));
 
     switch (mode)
     {
         case GLFW_CURSOR_NORMAL:
-            SDL_ShowCursor();
+            sdlCheckError(SDL_ShowCursor());
             break;
 
         case GLFW_CURSOR_HIDDEN:
-            SDL_HideCursor();
+            sdlCheckError(SDL_HideCursor());
             break;
 
         case GLFW_CURSOR_CAPTURED:
-            SDL_ShowCursor();
-            SDL_SetWindowMouseGrab(sdlWindow, true);
+            sdlCheckError(SDL_ShowCursor());
+            sdlCheckError(SDL_SetWindowMouseGrab(sdlWindow, true));
             break;
 
         case GLFW_CURSOR_DISABLED:
-            SDL_SetWindowRelativeMouseMode(sdlWindow, true);
+            sdlCheckError(SDL_SetWindowRelativeMouseMode(sdlWindow, true));
             break;
         default:; // mode is guaranteed to be valid
     }
@@ -589,11 +623,7 @@ GLFWbool _glfwCreateCursorSDL3(_GLFWcursor* cursor,
                                int xhot, int yhot)
 {
     cursor->sdl3.sdl3_cursor = SDL_CreateColorCursor(glfwImageToSDLSurface(image), xhot, yhot);
-    if (cursor->sdl3.sdl3_cursor) {
-        return GLFW_TRUE;
-    }
-    _glfwInputError(GLFW_PLATFORM_ERROR, SDL_GetError());
-    return GLFW_FALSE;
+    return sdlCheckError(cursor->sdl3.sdl3_cursor);
 }
 
 GLFWbool _glfwCreateStandardCursorSDL3(_GLFWcursor* cursor, int shape)
@@ -622,11 +652,7 @@ GLFWbool _glfwCreateStandardCursorSDL3(_GLFWcursor* cursor, int shape)
         default:; // shape guaranteed to be valid
     }
     cursor->sdl3.sdl3_cursor = SDL_CreateSystemCursor(shape);
-    if (cursor->sdl3.sdl3_cursor) {
-        return GLFW_TRUE;
-    }
-    _glfwInputError(GLFW_PLATFORM_ERROR, SDL_GetError());
-    return GLFW_FALSE;
+    return sdlCheckError(cursor->sdl3.sdl3_cursor);
 }
 
 void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
@@ -634,6 +660,9 @@ void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
     // GLFW runs glfwSetCursor(window, NULL) for every window that had it set as the cursor before calling us
     // SDL transfers to default cursor upon destruction of in-use cursor
     // This has been fully handled, we can safely destroy it now
+
+    // GLFW and SDL have the same thread safety rules here, main thread only.
+    // Documentation does not mention SDL_GetError() so don't check it.
     SDL_DestroyCursor(cursor->sdl3.sdl3_cursor);
 }
 
@@ -643,42 +672,42 @@ void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor)
 
     if (!cursor) { // If NULL, unset the cursor.
         SDL_RemoveEventWatch(watch_events, window);
-        SDL_SetCursor(SDL_GetDefaultCursor());
+        sdlCheckError(SDL_SetCursor(SDL_GetDefaultCursor()));
     }
 
     // There is no way to have the "per-window" behaviour cleanly, so use events to swap cursors
-    if (!SDL_AddEventWatch(watch_events, window)) _glfwInputError(GLFW_PLATFORM_ERROR, SDL_GetError());
+    sdlCheckError(SDL_AddEventWatch(watch_events, window));
 }
 
 void _glfwSetClipboardStringSDL3(const char* string)
 {
-    char* copy = _glfw_strdup(string);
-    _glfw_free(_glfw.null.clipboardString);
-    _glfw.null.clipboardString = copy;
+    sdlCheckError(SDL_SetClipboardText(string));
 }
 
 const char* _glfwGetClipboardStringSDL3(void)
 {
-    return _glfw.null.clipboardString;
+    return sdlCheckStringError(SDL_GetClipboardText());
 }
 
-EGLenum _glfwGetEGLPlatformSDL3(EGLint** attribs)
-{
-    if (_glfw.egl.EXT_platform_base && _glfw.egl.MESA_platform_surfaceless)
-        return EGL_PLATFORM_SURFACELESS_MESA;
-    else
-        return 0;
-}
+// Used by glfwCreateWindow -> _glfwCreateContextEGL, we won't need this
+//
+// EGLenum _glfwGetEGLPlatformSDL3(EGLint** attribs)
+// {
+//     if (_glfw.egl.EXT_platform_base && _glfw.egl.MESA_platform_surfaceless)
+//         return EGL_PLATFORM_SURFACELESS_MESA;
+//     else
+//         return 0;
+// }
 
-EGLNativeDisplayType _glfwGetEGLNativeDisplaySDL3(void)
-{
-    return EGL_DEFAULT_DISPLAY;
-}
-
-EGLNativeWindowType _glfwGetEGLNativeWindowSDL3(_GLFWwindow* window)
-{
-    return 0;
-}
+// EGLNativeDisplayType _glfwGetEGLNativeDisplaySDL3(void)
+// {
+//     return EGL_DEFAULT_DISPLAY;
+// }
+//
+// EGLNativeWindowType _glfwGetEGLNativeWindowSDL3(_GLFWwindow* window)
+// {
+//     return 0;
+// }
 
 const char* _glfwGetScancodeNameSDL3(int scancode)
 {
@@ -698,18 +727,22 @@ int _glfwGetKeyScancodeSDL3(int key)
 
 void _glfwGetRequiredInstanceExtensionsSDL3(char** extensions)
 {
-    if (!_glfw.vk.KHR_surface || !_glfw.vk.EXT_headless_surface)
-        return;
-
-    extensions[0] = "VK_KHR_surface";
-    extensions[1] = "VK_EXT_headless_surface";
+    Uint32 count = 0;
+    char const * const * ext = SDL_Vulkan_GetInstanceExtensions(&count);
+    sdlCheckError(ext);
+    // GLFW hardcodes 2 everywhere and its usually 2.
+    if (count != 2) {
+        _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: Found SDL_Vulkan_GetInstanceExtensions count higher than 2, this is unexpected, report this as a bug for glfw-sdl.");
+    }
+    // Still try with just the first two.
+    SDL_memcpy(extensions, ext, 2 * sizeof(*ext));
 }
 
 GLFWbool _glfwGetPhysicalDevicePresentationSupportSDL3(VkInstance instance,
                                                        VkPhysicalDevice device,
                                                        uint32_t queuefamily)
 {
-    return GLFW_TRUE;
+    return SDL_Vulkan_GetPresentationSupport(instance, device, queuefamily);
 }
 
 VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
@@ -717,29 +750,14 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
                                       const VkAllocationCallbacks* allocator,
                                       VkSurfaceKHR* surface)
 {
-    PFN_vkCreateHeadlessSurfaceEXT vkCreateHeadlessSurfaceEXT =
-        (PFN_vkCreateHeadlessSurfaceEXT)
-        vkGetInstanceProcAddr(instance, "vkCreateHeadlessSurfaceEXT");
-    if (!vkCreateHeadlessSurfaceEXT)
-    {
-        _glfwInputError(GLFW_API_UNAVAILABLE,
-                        "Null: Vulkan instance missing VK_EXT_headless_surface extension");
-        return VK_ERROR_EXTENSION_NOT_PRESENT;
-    }
-
-    VkHeadlessSurfaceCreateInfoEXT sci;
-    memset(&sci, 0, sizeof(sci));
-    sci.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT;
-
-    const VkResult err = vkCreateHeadlessSurfaceEXT(instance, &sci, allocator, surface);
-    if (err)
-    {
-        _glfwInputError(GLFW_PLATFORM_ERROR,
-                        "Null: Failed to create Vulkan surface: %s",
-                        _glfwGetVulkanResultString(err));
-    }
-
-    return err;
+    // Due to limitations in SDL API, we have to do this jank. SDL_GetError() will contain the details
+    // We can't make this work non-jankily, we will have to break documentation/spec and just print error to stdout
+    VkResult result = sdlCheckError(SDL_Vulkan_CreateSurface(window->sdl3.sdl_window, instance, allocator, surface))
+    ? VK_SUCCESS
+    : VK_ERROR_INITIALIZATION_FAILED;
+    // stdout because I don't trust people to know stderr exists.
+    if (result == VK_ERROR_INITIALIZATION_FAILED) printf("glfwCreateWindowSurface -> SDL_Vulkan_CreateSurface failed: %s\n", SDL_GetError());
+    return result;
 }
 
 #endif // _GLFW_SDL3
