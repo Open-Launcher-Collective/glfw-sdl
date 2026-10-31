@@ -71,6 +71,7 @@ static _GLFWmonitor* sdl_to_glfw_display(const SDL_DisplayID sdl_display) {
 
     monitor->modeCount = mode_count;
     monitor->modes = _glfw_realloc(monitor->modes, mode_count * sizeof(GLFWvidmode));
+    monitor->sdl3.sdl_display_modes = sdl_modes; // Keep this in sync with order and count with GLFW modes for translation
     for (int i2 = 0; i2 < mode_count; i2++) {
         monitor->modes[i2] = sdl_to_glfw_vidmode(sdl_modes[i2]);
     }

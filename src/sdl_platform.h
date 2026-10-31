@@ -38,6 +38,7 @@
 typedef struct _GLFWwindowSDL3
 {
     SDL_Window *sdl_window;
+    SDL_PropertiesID sdl_properties_id;
 } _GLFWwindowSDL3;
 
 // SDL3-specific per-monitor data
@@ -45,6 +46,8 @@ typedef struct _GLFWwindowSDL3
 typedef struct _GLFWmonitorSDL3
 {
     SDL_DisplayID sdl_display_id;
+    // This is synced in count and order with normal GLFW modes list
+    SDL_DisplayMode** sdl_display_modes;
 } _GLFWmonitorSDL3;
 
 // SDL3-specific per-cursor data

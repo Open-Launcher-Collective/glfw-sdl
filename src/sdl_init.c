@@ -286,11 +286,12 @@ int _glfwInitSDL3(void)
         _glfw.sdl3.scancodes[keycode] = scancode;
     }
 
+    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
+
     return GLFW_TRUE;
 }
 
 void _glfwTerminateSDL3(void)
 {
-
 }
 
