@@ -44,7 +44,7 @@ typedef struct _GLFWwindowSDL3
 //
 typedef struct _GLFWmonitorSDL3
 {
-
+    SDL_DisplayID sdl_display_id;
 } _GLFWmonitorSDL3;
 
 // SDL3-specific per-cursor data
@@ -64,7 +64,7 @@ typedef struct _GLFWlibrarySDL3
     SDL_Scancode         scancodes[GLFW_KEY_LAST + 1];
 } _GLFWlibrarySDL3;
 
-void _glfwPollMonitorsSDL3(void);
+bool _glfwInitMonitorsSDL3(void);
 
 GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform);
 int _glfwInitSDL3(void);
@@ -139,5 +139,6 @@ void _glfwGetRequiredInstanceExtensionsSDL3(char** extensions);
 GLFWbool _glfwGetPhysicalDevicePresentationSupportSDL3(VkInstance instance, VkPhysicalDevice device, uint32_t queuefamily);
 VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance, _GLFWwindow* window, const VkAllocationCallbacks* allocator, VkSurfaceKHR* surface);
 
-void _glfwPollMonitorsSDL3(void);
+bool _glfwSdlCheckError(bool succeeded);
+const char* _glfwSdlCheckStringError(const char* value);
 

@@ -28,133 +28,159 @@
 #include "internal.h"
 
 #include <stdlib.h>
-#include <string.h>
-#include <math.h>
 
-// The the sole (fake) video mode of our (sole) fake monitor
-//
-static GLFWvidmode getVideoMode(void)
+static GLFWvidmode sdl_to_glfw_vidmode(const SDL_DisplayMode* sdl_mode)
 {
     GLFWvidmode mode;
-    mode.width = 1920;
-    mode.height = 1080;
-    mode.redBits = 8;
-    mode.greenBits = 8;
-    mode.blueBits = 8;
-    mode.refreshRate = 60;
+    mode.width = sdl_mode->w;
+    mode.height = sdl_mode->h;
+    mode.refreshRate = (int)(sdl_mode->refresh_rate + 0.5f); // Round
+    const SDL_PixelFormatDetails* pixel_format_details = SDL_GetPixelFormatDetails(sdl_mode->format);
+    if (pixel_format_details == NULL) {
+        _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: Failed to grab monitor pixel format details. Guessing RGB888.");
+        mode.redBits = 8;
+        mode.greenBits = 8;
+        mode.blueBits = 8;
+    } else {
+        mode.redBits = pixel_format_details->Rbits;
+        mode.greenBits = pixel_format_details->Gbits;
+        mode.blueBits = pixel_format_details->Bbits;
+    }
     return mode;
+}
+
+// Might be candidate for internal API
+static _GLFWmonitor* sdl_to_glfw_display(const SDL_DisplayID sdl_display) {
+    int mode_count = 0;
+
+    const char *sdl_display_name = SDL_GetDisplayName(sdl_display);
+    if (!_glfwSdlCheckError(sdl_display_name)) return NULL;
+
+    const SDL_DisplayMode *sdl_current_mode = SDL_GetCurrentDisplayMode(sdl_display);
+    if (!_glfwSdlCheckError(sdl_current_mode)) return NULL;
+    const GLFWvidmode current_mode = sdl_to_glfw_vidmode(sdl_current_mode);
+
+    // We cannot distinguish between failure and 0 modes without using errors.
+    // This is fine, we can roll with 0 modes. Windows does.
+    SDL_DisplayMode** sdl_modes = SDL_GetFullscreenDisplayModes(sdl_display, &mode_count);
+
+    const int dpi = 96; // Assume 96 DPI to guesstimate size. It does not have to be accurate.
+    _GLFWmonitor* monitor = _glfwAllocMonitor(sdl_display_name,
+                                              (int) (current_mode.width * 25.4f / dpi),
+                                              (int) (current_mode.height * 25.4f / dpi));
+
+    monitor->modeCount = mode_count;
+    monitor->modes = _glfw_realloc(monitor->modes, mode_count * sizeof(GLFWvidmode));
+    for (int i2 = 0; i2 < mode_count; i2++) {
+        monitor->modes[i2] = sdl_to_glfw_vidmode(sdl_modes[i2]);
+    }
+    monitor->currentMode = current_mode;
+
+    // GLFW sorts the modes for us in the common API impl, we don't need to sort it.
+
+    SDL_free(sdl_modes);
+    return monitor;
 }
 
 //////////////////////////////////////////////////////////////////////////
 //////                       GLFW internal API                      //////
 //////////////////////////////////////////////////////////////////////////
 
-void _glfwPollMonitorsNull(void)
+// We need to do this state conversion because of how monitor.c uses GLFW state for public API.
+bool _glfwInitMonitorsSDL3(void)
 {
-    const float dpi = 141.f;
-    const GLFWvidmode mode = getVideoMode();
-    _GLFWmonitor* monitor = _glfwAllocMonitor("Null SuperNoop 0",
-                                              (int) (mode.width * 25.4f / dpi),
-                                              (int) (mode.height * 25.4f / dpi));
-    _glfwInputMonitor(monitor, GLFW_CONNECTED, _GLFW_INSERT_FIRST);
+    int display_count = 0;
+    // This can fail, we don't care. Other platforms don't care if there's no designated "primary".
+    const SDL_DisplayID sdl_primary_display = SDL_GetPrimaryDisplay();
+    SDL_DisplayID* sdl_displays = SDL_GetDisplays(&display_count);
+
+    if (!_glfwSdlCheckError(sdl_displays)) return GLFW_FALSE;
+    for (int i1 = 0; i1 < display_count; i1++) {
+        _GLFWmonitor *monitor = sdl_to_glfw_display(sdl_displays[i1]);
+        if (!monitor) {
+            continue;
+        }
+        monitor->sdl3.sdl_display_id = sdl_displays[i1];
+        _glfwInputMonitor(monitor, GLFW_CONNECTED, (sdl_primary_display == sdl_displays[i1]) ? _GLFW_INSERT_FIRST : _GLFW_INSERT_LAST);
+    }
+    SDL_free(sdl_displays);
+    return GLFW_TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////
 //////                       GLFW platform API                      //////
 //////////////////////////////////////////////////////////////////////////
 
-void _glfwFreeMonitorNull(_GLFWmonitor* monitor)
+void _glfwFreeMonitorSDL3(_GLFWmonitor* monitor)
 {
-    _glfwFreeGammaArrays(&monitor->null.ramp);
 }
 
-void _glfwGetMonitorPosNull(_GLFWmonitor* monitor, int* xpos, int* ypos)
+void _glfwGetMonitorPosSDL3(_GLFWmonitor* monitor, int* xpos, int* ypos)
 {
+    SDL_Rect bounds;
+    if (!_glfwSdlCheckError(SDL_GetDisplayBounds(monitor->sdl3.sdl_display_id, &bounds))) return;
+
     if (xpos)
-        *xpos = 0;
+        *xpos = bounds.x;
     if (ypos)
-        *ypos = 0;
+        *ypos = bounds.y;
 }
 
-void _glfwGetMonitorContentScaleNull(_GLFWmonitor* monitor,
+void _glfwGetMonitorContentScaleSDL3(_GLFWmonitor* monitor,
                                      float* xscale, float* yscale)
 {
+    const float scale = SDL_GetDisplayContentScale(monitor->sdl3.sdl_display_id);
+    if (!_glfwSdlCheckError(scale)) return;
     if (xscale)
-        *xscale = 1.f;
+        *xscale = scale;
     if (yscale)
-        *yscale = 1.f;
+        *yscale = scale;
 }
 
-void _glfwGetMonitorWorkareaNull(_GLFWmonitor* monitor,
+void _glfwGetMonitorWorkareaSDL3(_GLFWmonitor* monitor,
                                  int* xpos, int* ypos,
                                  int* width, int* height)
 {
-    const GLFWvidmode mode = getVideoMode();
+    SDL_Rect bounds;
+    if (!_glfwSdlCheckError(SDL_GetDisplayUsableBounds(monitor->sdl3.sdl_display_id, &bounds))) return;
 
     if (xpos)
-        *xpos = 0;
+        *xpos = bounds.x;
     if (ypos)
-        *ypos = 10;
+        *ypos = bounds.y;
     if (width)
-        *width = mode.width;
+        *width = bounds.w;
     if (height)
-        *height = mode.height - 10;
+        *height = bounds.h;
 }
 
-GLFWvidmode* _glfwGetVideoModesNull(_GLFWmonitor* monitor, int* found)
+GLFWvidmode* _glfwGetVideoModesSDL3(_GLFWmonitor* monitor, int* found)
 {
-    GLFWvidmode* mode = _glfw_calloc(1, sizeof(GLFWvidmode));
-    *mode = getVideoMode();
-    *found = 1;
-    return mode;
+    if (!monitor->modes) {
+        *found = 0;
+        return GLFW_FALSE;
+    }
+    *found = monitor->modeCount;
+    return monitor->modes;
 }
 
-GLFWbool _glfwGetVideoModeNull(_GLFWmonitor* monitor, GLFWvidmode* mode)
+GLFWbool _glfwGetVideoModeSDL3(_GLFWmonitor* monitor, GLFWvidmode* mode)
 {
-    *mode = getVideoMode();
+    const SDL_DisplayMode *sdl_current_mode = SDL_GetCurrentDisplayMode(monitor->sdl3.sdl_display_id);
+    if (!_glfwSdlCheckError(sdl_current_mode)) return GLFW_FALSE;
+    *mode = sdl_to_glfw_vidmode(sdl_current_mode);
     return GLFW_TRUE;
 }
 
-GLFWbool _glfwGetGammaRampNull(_GLFWmonitor* monitor, GLFWgammaramp* ramp)
+GLFWbool _glfwGetGammaRampSDL3(_GLFWmonitor* monitor, GLFWgammaramp* ramp)
 {
-    if (!monitor->null.ramp.size)
-    {
-        unsigned int i;
-
-        _glfwAllocGammaArrays(&monitor->null.ramp, 256);
-
-        for (i = 0;  i < monitor->null.ramp.size;  i++)
-        {
-            const float gamma = 2.2f;
-            float value;
-            value = i / (float) (monitor->null.ramp.size - 1);
-            value = powf(value, 1.f / gamma) * 65535.f + 0.5f;
-            value = fminf(value, 65535.f);
-
-            monitor->null.ramp.red[i]   = (unsigned short) value;
-            monitor->null.ramp.green[i] = (unsigned short) value;
-            monitor->null.ramp.blue[i]  = (unsigned short) value;
-        }
-    }
-
-    _glfwAllocGammaArrays(ramp, monitor->null.ramp.size);
-    memcpy(ramp->red,   monitor->null.ramp.red,   sizeof(short) * ramp->size);
-    memcpy(ramp->green, monitor->null.ramp.green, sizeof(short) * ramp->size);
-    memcpy(ramp->blue,  monitor->null.ramp.blue,  sizeof(short) * ramp->size);
-    return GLFW_TRUE;
+    _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                    "SDL: Gamma ramp access is not available");
+    return GLFW_FALSE;
 }
 
-void _glfwSetGammaRampNull(_GLFWmonitor* monitor, const GLFWgammaramp* ramp)
-{
-    if (monitor->null.ramp.size != ramp->size)
-    {
-        _glfwInputError(GLFW_PLATFORM_ERROR,
-                        "Null: Gamma ramp size must match current ramp size");
-        return;
-    }
-
-    memcpy(monitor->null.ramp.red,   ramp->red,   sizeof(short) * ramp->size);
-    memcpy(monitor->null.ramp.green, ramp->green, sizeof(short) * ramp->size);
-    memcpy(monitor->null.ramp.blue,  ramp->blue,  sizeof(short) * ramp->size);
+void _glfwSetGammaRampSDL3(_GLFWmonitor* monitor, const GLFWgammaramp* ramp) {
+    _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                    "SDL: Gamma ramp access is not available");
 }
 

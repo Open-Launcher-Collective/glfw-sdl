@@ -116,6 +116,8 @@ GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform)
         .createWindowSurface = _glfwCreateWindowSurfaceSDL3
     };
 
+    _glfwInitMonitorsSDL3()
+
     *platform = sdl3;
     return GLFW_TRUE;
 }

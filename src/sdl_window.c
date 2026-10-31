@@ -82,54 +82,28 @@ static int createNativeWindow(_GLFWwindow* window,
                               const _GLFWwndconfig* wndconfig,
                               const _GLFWfbconfig* fbconfig)
 {
-    if (window->monitor)
-        fitToMonitor(window);
-    else
-    {
-        if (wndconfig->xpos == GLFW_ANY_POSITION && wndconfig->ypos == GLFW_ANY_POSITION)
-        {
-            window->null.xpos = 17;
-            window->null.ypos = 17;
-        }
-        else
-        {
-            window->null.xpos = wndconfig->xpos;
-            window->null.ypos = wndconfig->ypos;
-        }
 
-        window->null.width = wndconfig->width;
-        window->null.height = wndconfig->height;
-    }
-
-    window->null.visible = wndconfig->visible;
-    window->null.decorated = wndconfig->decorated;
-    window->null.maximized = wndconfig->maximized;
-    window->null.floating = wndconfig->floating;
-    window->null.transparent = fbconfig->transparent;
-    window->null.opacity = 1.f;
-
-    return GLFW_TRUE;
 }
 
-static bool sdlCheckError(bool succeeded)
+bool _glfwSdlCheckError(bool succeeded)
 {
     if (!succeeded)
     {
         const char* error = SDL_GetError();
         if (error && *error)
-            _glfwInputError(GLFW_PLATFORM_ERROR, "%s", error);
+            _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: %s", error);
     }
 
     return succeeded;
 }
 
-static const char* sdlCheckStringError(const char* value)
+const char* _glfwSdlCheckStringError(const char* value)
 {
     if (!value || !*value)
     {
         const char* error = SDL_GetError();
         if (error && *error)
-            _glfwInputError(GLFW_PLATFORM_ERROR, "%s", error);
+            _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: %s", error);
     }
 
     return value;
@@ -148,7 +122,7 @@ SDL_Surface* glfwImageToSDLSurface(const GLFWimage* image)
         image->pixels,
         image->width * 4
     );
-    sdlCheckError(result);
+    _glfwSdlCheckError(result);
     return result;
 }
 static bool SDLCALL watch_events(void *userdata, SDL_Event *e)
@@ -156,13 +130,17 @@ static bool SDLCALL watch_events(void *userdata, SDL_Event *e)
     if (e->type == SDL_EVENT_WINDOW_MOUSE_ENTER) {
         const _GLFWwindow *GLFWwindow = userdata;
         if (e->window.windowID == SDL_GetWindowID(GLFWwindow->sdl3.sdl_window))
-            sdlCheckError(SDL_SetCursor(GLFWwindow->cursor->sdl3.sdl3_cursor));
+            _glfwSdlCheckError(SDL_SetCursor(GLFWwindow->cursor->sdl3.sdl3_cursor));
     }
 
     return true; // dont consume the event, just watch
 }
 
-
+void set_SDL_flag_from_GLFW_hint(bool glfwHint, Uint64 sdl_flag_to_add, Uint64* sdl_window_flags) {
+    if (glfwHint) {
+        *sdl_window_flags |= sdl_flag_to_add;
+    }
+}
 
 //////////////////////////////////////////////////////////////////////////
 //////                       GLFW platform API                      //////
@@ -173,29 +151,59 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                                const _GLFWctxconfig* ctxconfig,
                                const _GLFWfbconfig* fbconfig)
 {
+
+    // Convert SDL_Window creation flags
+    Uint64 sdl_window_flags = SDL_UINT64_C(0x0000000000000000);
+
+    if (window->monitor != NULL) {
+        sdl_window_flags |= SDL_WINDOW_FULLSCREEN;
+        // NOTE: After window creation, use SDL_SetWindowPosition to move to the correct display
+        /*
+            int count;
+            SDL_DisplayID *displays = SDL_GetDisplays(&count);
+
+            int target = 1; // display index you want
+            if (target >= 0 && target < count) {
+                SDL_Rect bounds;
+                int w, h;
+
+                SDL_GetDisplayBounds(displays[target], &bounds);
+                SDL_GetWindowSize(window, &w, &h);
+
+                SDL_SetWindowPosition(window,
+                    bounds.x + (bounds.w - w) / 2,
+                    bounds.y + (bounds.h - h) / 2);
+
+                SDL_SetWindowFullscreen(window, true);
+            }
+        */
+    }
+    set_SDL_flag_from_GLFW_hint(window->resizable, SDL_WINDOW_RESIZABLE, &sdl_window_flags);
+
+
+    switch (ctxconfig->client) {
+        case GLFW_OPENGL_API:
+        case GLFW_OPENGL_ES_API:
+            sdl_window_flags |= SDL_WINDOW_OPENGL;
+        case GLFW_NO_API:
+            sdl_window_flags |= SDL_WINDOW_VULKAN;
+            sdl_window_flags |= SDL_WINDOW_METAL;
+    }
+
+
+
+    // Do GLFW -> SDL hint/flag conversion here and save SDL_Window struct to _GLFWwindow platform-specific struct
     if (!createNativeWindow(window, wndconfig, fbconfig))
         return GLFW_FALSE;
 
-    if (ctxconfig->client != GLFW_NO_API)
-    {
-        if (ctxconfig->source == GLFW_NATIVE_CONTEXT_API ||
-            ctxconfig->source == GLFW_OSMESA_CONTEXT_API)
-        {
-            if (!_glfwInitOSMesa())
-                return GLFW_FALSE;
-            if (!_glfwCreateContextOSMesa(window, ctxconfig, fbconfig))
-                return GLFW_FALSE;
-        }
-        else if (ctxconfig->source == GLFW_EGL_CONTEXT_API)
-        {
-            if (!_glfwInitEGL())
-                return GLFW_FALSE;
-            if (!_glfwCreateContextEGL(window, ctxconfig, fbconfig))
-                return GLFW_FALSE;
-        }
 
-        if (!_glfwRefreshContextAttribs(window, ctxconfig))
-            return GLFW_FALSE;
+    // We ignore whether this says GLFW_EGL_CONTEXT_API because SDL doesn't give you an option to pick. It's automatic.
+    if (ctxconfig->source == GLFW_OSMESA_CONTEXT_API)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+            "SDL: OSMesa is not supported. Mesa upstream has dropped support since 25.1.0.\n"
+                    "See https://gitlab.freedesktop.org/mesa/mesa/-/commit/027ccd96.\n"
+                    "Please use EGL surfaceless.");
     }
 
     if (wndconfig->mousePassthrough)
@@ -557,7 +565,7 @@ void _glfwPollEventsSDL3(void)
 
 void _glfwWaitEventsSDL3(void)
 {
-    sdlCheckError(SDL_WaitEvent(NULL)); // Wait. Passing NULL means it won't take from the event queue
+    _glfwSdlCheckError(SDL_WaitEvent(NULL)); // Wait. Passing NULL means it won't take from the event queue
     _glfwPollEventsSDL3(); // Consume all events, as needed by GLFW spec
 }
 
@@ -606,26 +614,26 @@ void _glfwSetCursorModeSDL3(_GLFWwindow* window, int mode)
     SDL_Window* sdlWindow = window->sdl3.sdl_window;
 
     // Clear past state. A bit inefficient but probably not a big deal.
-    sdlCheckError(SDL_SetWindowRelativeMouseMode(sdlWindow, false));
-    sdlCheckError(SDL_SetWindowMouseGrab(sdlWindow, false));
+    _glfwSdlCheckError(SDL_SetWindowRelativeMouseMode(sdlWindow, false));
+    _glfwSdlCheckError(SDL_SetWindowMouseGrab(sdlWindow, false));
 
     switch (mode)
     {
         case GLFW_CURSOR_NORMAL:
-            sdlCheckError(SDL_ShowCursor());
+            _glfwSdlCheckError(SDL_ShowCursor());
             break;
 
         case GLFW_CURSOR_HIDDEN:
-            sdlCheckError(SDL_HideCursor());
+            _glfwSdlCheckError(SDL_HideCursor());
             break;
 
         case GLFW_CURSOR_CAPTURED:
-            sdlCheckError(SDL_ShowCursor());
-            sdlCheckError(SDL_SetWindowMouseGrab(sdlWindow, true));
+            _glfwSdlCheckError(SDL_ShowCursor());
+            _glfwSdlCheckError(SDL_SetWindowMouseGrab(sdlWindow, true));
             break;
 
         case GLFW_CURSOR_DISABLED:
-            sdlCheckError(SDL_SetWindowRelativeMouseMode(sdlWindow, true));
+            _glfwSdlCheckError(SDL_SetWindowRelativeMouseMode(sdlWindow, true));
             break;
         default:; // mode is guaranteed to be valid
     }
@@ -636,7 +644,7 @@ GLFWbool _glfwCreateCursorSDL3(_GLFWcursor* cursor,
                                int xhot, int yhot)
 {
     cursor->sdl3.sdl3_cursor = SDL_CreateColorCursor(glfwImageToSDLSurface(image), xhot, yhot);
-    return sdlCheckError(cursor->sdl3.sdl3_cursor);
+    return _glfwSdlCheckError(cursor->sdl3.sdl3_cursor);
 }
 
 GLFWbool _glfwCreateStandardCursorSDL3(_GLFWcursor* cursor, int shape)
@@ -665,7 +673,7 @@ GLFWbool _glfwCreateStandardCursorSDL3(_GLFWcursor* cursor, int shape)
         default:; // shape guaranteed to be valid
     }
     cursor->sdl3.sdl3_cursor = SDL_CreateSystemCursor(shape);
-    return sdlCheckError(cursor->sdl3.sdl3_cursor);
+    return _glfwSdlCheckError(cursor->sdl3.sdl3_cursor);
 }
 
 void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
@@ -685,36 +693,36 @@ void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor)
 
     if (!cursor) { // If NULL, unset the cursor.
         SDL_RemoveEventWatch(watch_events, window);
-        sdlCheckError(SDL_SetCursor(SDL_GetDefaultCursor()));
+        _glfwSdlCheckError(SDL_SetCursor(SDL_GetDefaultCursor()));
     }
 
     // There is no way to have the "per-window" behaviour cleanly, so use events to swap cursors
-    sdlCheckError(SDL_AddEventWatch(watch_events, window));
+    _glfwSdlCheckError(SDL_AddEventWatch(watch_events, window));
 }
 
 void _glfwSetClipboardStringSDL3(const char* string)
 {
-    sdlCheckError(SDL_SetClipboardText(string));
+    _glfwSdlCheckError(SDL_SetClipboardText(string));
 }
 
 const char* _glfwGetClipboardStringSDL3(void)
 {
-    return sdlCheckStringError(SDL_GetClipboardText());
+    return _glfwSdlCheckStringError(SDL_GetClipboardText());
 }
 
-void _glfwUpdatePreeditCursorRectangleNull(_GLFWwindow* window)
+void _glfwUpdatePreeditCursorRectangleSDL3(_GLFWwindow* window)
 {
 }
 
-void _glfwResetPreeditTextNull(_GLFWwindow* window)
+void _glfwResetPreeditTextSDL3(_GLFWwindow* window)
 {
 }
 
-void _glfwSetIMEStatusNull(_GLFWwindow* window, int active)
+void _glfwSetIMEStatusSDL3(_GLFWwindow* window, int active)
 {
 }
 
-int _glfwGetIMEStatusNull(_GLFWwindow* window)
+int _glfwGetIMEStatusSDL3(_GLFWwindow* window)
 {
     return GLFW_FALSE;
 }
@@ -739,7 +747,7 @@ void _glfwGetRequiredInstanceExtensionsSDL3(char** extensions)
 {
     Uint32 count = 0;
     char const * const * ext = SDL_Vulkan_GetInstanceExtensions(&count);
-    sdlCheckError(ext);
+    _glfwSdlCheckError(ext);
     // GLFW hardcodes 2 everywhere and its usually 2.
     if (count != 2) {
         _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: Found SDL_Vulkan_GetInstanceExtensions count higher than 2, this is unexpected, report this as a bug for glfw-sdl.");
@@ -762,7 +770,7 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
 {
     // Due to limitations in SDL API, we have to do this jank. SDL_GetError() will contain the details
     // We can't make this work non-jankily, we will have to break documentation/spec and just print error to stdout
-    VkResult result = sdlCheckError(SDL_Vulkan_CreateSurface(window->sdl3.sdl_window, instance, allocator, surface))
+    VkResult result = _glfwSdlCheckError(SDL_Vulkan_CreateSurface(window->sdl3.sdl_window, instance, allocator, surface))
     ? VK_SUCCESS
     : VK_ERROR_INITIALIZATION_FAILED;
     // stdout because I don't trust people to know stderr exists.
