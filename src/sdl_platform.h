@@ -130,9 +130,10 @@ const char* _glfwGetClipboardStringSDL3(void);
 const char* _glfwGetScancodeNameSDL3(int scancode);
 int _glfwGetKeyScancodeSDL3(int key);
 
-// EGLenum _glfwGetEGLPlatformSDL3(EGLint** attribs);
-// EGLNativeDisplayType _glfwGetEGLNativeDisplaySDL3(void);
-// EGLNativeWindowType _glfwGetEGLNativeWindowSDL3(_GLFWwindow* window);
+void _glfwUpdatePreeditCursorRectangleSDL3(_GLFWwindow* window);
+void _glfwResetPreeditTextSDL3(_GLFWwindow* window);
+void _glfwSetIMEStatusSDL3(_GLFWwindow* window, int active);
+int _glfwGetIMEStatusSDL3(_GLFWwindow* window);
 
 void _glfwGetRequiredInstanceExtensionsSDL3(char** extensions);
 GLFWbool _glfwGetPhysicalDevicePresentationSupportSDL3(VkInstance instance, VkPhysicalDevice device, uint32_t queuefamily);

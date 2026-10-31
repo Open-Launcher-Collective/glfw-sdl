@@ -51,6 +51,11 @@ GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform)
         .getKeyScancode = _glfwGetKeyScancodeSDL3,
         .setClipboardString = _glfwSetClipboardStringSDL3,
         .getClipboardString = _glfwGetClipboardStringSDL3,
+        // IME
+        .updatePreeditCursorRectangle = _glfwUpdatePreeditCursorRectangleNull,
+        .resetPreeditText = _glfwResetPreeditTextNull,
+        .setIMEStatus = _glfwSetIMEStatusNull,
+        .getIMEStatus = _glfwGetIMEStatusNull,
 
         .initJoysticks = _glfwInitJoysticksSDL3,
         .terminateJoysticks = _glfwTerminateJoysticksSDL3,

@@ -702,25 +702,22 @@ const char* _glfwGetClipboardStringSDL3(void)
     return sdlCheckStringError(SDL_GetClipboardText());
 }
 
-// Used by glfwCreateWindow -> _glfwCreateContextEGL, we won't need this
-//
-// EGLenum _glfwGetEGLPlatformSDL3(EGLint** attribs)
-// {
-//     if (_glfw.egl.EXT_platform_base && _glfw.egl.MESA_platform_surfaceless)
-//         return EGL_PLATFORM_SURFACELESS_MESA;
-//     else
-//         return 0;
-// }
+void _glfwUpdatePreeditCursorRectangleNull(_GLFWwindow* window)
+{
+}
 
-// EGLNativeDisplayType _glfwGetEGLNativeDisplaySDL3(void)
-// {
-//     return EGL_DEFAULT_DISPLAY;
-// }
-//
-// EGLNativeWindowType _glfwGetEGLNativeWindowSDL3(_GLFWwindow* window)
-// {
-//     return 0;
-// }
+void _glfwResetPreeditTextNull(_GLFWwindow* window)
+{
+}
+
+void _glfwSetIMEStatusNull(_GLFWwindow* window, int active)
+{
+}
+
+int _glfwGetIMEStatusNull(_GLFWwindow* window)
+{
+    return GLFW_FALSE;
+}
 
 const char* _glfwGetScancodeNameSDL3(int scancode)
 {
