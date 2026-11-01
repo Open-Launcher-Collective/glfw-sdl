@@ -132,6 +132,15 @@ void set_SDL_flag(bool enabled, Uint64 sdl_flag_to_add, Uint64* sdl_window_flags
     }
 }
 
+// Used to determine whether window is hidpi. Hints aren't reliable.
+static bool window_has_hidpi(_GLFWwindow *w)
+{
+    int lw, lh, pw, ph;
+    SDL_GetWindowSize(w->sdl3.sdl_window, &lw, &lh);
+    SDL_GetWindowSizeInPixels(w->sdl3.sdl_window, &pw, &ph);
+    return (lw != pw) || (lh != ph);
+}
+
 //////////////////////////////////////////////////////////////////////////
 //////                       GLFW platform API                      //////
 //////////////////////////////////////////////////////////////////////////
@@ -185,14 +194,14 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
             mode.blueBits == fbconfig->blueBits &&
             mode.refreshRate == _glfw.hints.refreshRate) {
             // SDL defaults to borderless fullscreen. use SDL_SetWindowFullscreenMode for exclusive fullscreen.
-            // Wayland just always does borderless because wayland limitations.
+            // Wayland may have funny behaviour.
             sdl_window_flags |= SDL_WINDOW_FULLSCREEN;
             }
     // Set flag for exclusive fullscreen too (they're both fullscreen under SDL)
     } else if (window->monitor) sdl_window_flags |= SDL_WINDOW_FULLSCREEN;
 
 
-    // Handle wndconfig
+    // Handle wndconfig (1/2)
     set_SDL_flag(wndconfig->resizable, SDL_WINDOW_RESIZABLE, &sdl_window_flags);
     // visible handled post-window creation
     set_SDL_flag(!wndconfig->decorated, SDL_WINDOW_BORDERLESS, &sdl_window_flags); // inverted
@@ -203,12 +212,12 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // centerCursor must be handled post-creation via SDL_WarpMouseInWindow
     // focusOnShow must be handled as either watch or glfwpollevents
     // mousePassthrough must be handled post-creation via SDL_SetWindowMousePassthrough (https://github.com/libsdl-org/SDL/pull/14561/changes)
-    // scaleToMonitor is gonna perform like its always on.
+    // scaleToMonitor == false must be handled via event SDL_EVENT_WINDOW_DISPLAY_CHANGED, this is documented to be Win
+    // and X11 only, not worth supporting, setting this to false is stupid, why is it the GLFW default anyway?
     set_SDL_flag(wndconfig->scaleFramebuffer, SDL_WINDOW_HIGH_PIXEL_DENSITY, &sdl_window_flags);
-    // now to finish translation for the scales, SDL_GetWindowSizeInPixels for _glfwGetFrameBufferSizeSDL3
-    // and SDL_GetWindowSize for _glfwGetWindowSizeSDL3
-
-    // then handing for if only scaleframebuffer is ran on SDL_EVENT_WINDOW_DISPLAY_CHANGED
+    // now to finish translation for the scaleFramebuffer, SDL_GetWindowSizeInPixels for _glfwGetFrameBufferSizeSDL3
+    // and SDL_GetWindowSize for _glfwGetWindowSizeSDL3 (its 1:1 mapping omg)
+    // then add handling for SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED to finish
     // softFullscreen handled post-window creation as part of exclusive fullscreen code
 
     switch (ctxconfig->client) {
@@ -279,23 +288,24 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     }
 
     window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, sdl_window_flags);
+    if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
+    window->sdl3.sdl_properties_id = SDL_GetWindowProperties(window->sdl3.sdl_window);
     // Save the GLFWWindow for use elsewhere
-    window->sdl3.sdl_properties_id = SDL_CreateProperties();
-    SDL_SetPointerProperty(window->sdl3.sdl_properties_id, window->title, window);
+    SDL_SetPointerProperty(window->sdl3.sdl_properties_id, GLFW_SDL_WIN_PROP_NAME, window);
 
     // We already set it fullscreen with the flag but am paranoid
     _glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true));
 
-    // Handle wndconfig
+    // Handle wndconfig (2/2)
     if (!wndconfig->softFullscreen) {
-        // Exclusive fullscreen handling, must do this to honor video mode hints
+        // Fullscreen handling. Moves it to requested monitor/location.
         const SDL_DisplayMode* sdl_mode = NULL;
         const GLFWvidmode* best = _glfwChooseVideoMode(window->monitor, &window->videoMode);
         if (!best)
             // In case we found 0 modes, fallback to current one.
-                sdl_mode = SDL_GetCurrentDisplayMode(window->monitor->sdl3.sdl_display_id);
+            sdl_mode = SDL_GetCurrentDisplayMode(window->monitor->sdl3.sdl_display_id);
         else
-            sdl_mode = window->monitor->sdl3.sdl_display_modes[best - window->monitor->modes];
+            sdl_mode = _glfwChooseVideoMode(window->monitor, best);
 
         if (window->monitor) {
             _glfwSdlCheckError(SDL_SetWindowFullscreenMode(window->sdl3.sdl_window, sdl_mode));
@@ -305,6 +315,7 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     if (wndconfig->mousePassthrough)
         _glfwSetWindowMousePassthroughSDL3(window, GLFW_TRUE);
 
+    // Impl this again
     if (wndconfig->visible) {
         if (window->monitor)
         {
@@ -407,10 +418,7 @@ void _glfwSetWindowPosSDL3(_GLFWwindow* window, int xpos, int ypos)
 
 void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height)
 {
-    if (width)
-        *width = window->null.width;
-    if (height)
-        *height = window->null.height;
+    SDL_GetWindowSize(window->sdl3.sdl_window, width, height);
 }
 
 void _glfwSetWindowSizeSDL3(_GLFWwindow* window, int width, int height)
@@ -448,10 +456,7 @@ void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int n, int d)
 
 void _glfwGetFramebufferSizeSDL3(_GLFWwindow* window, int* width, int* height)
 {
-    if (width)
-        *width = window->null.width;
-    if (height)
-        *height = window->null.height;
+    SDL_GetWindowSizeInPixels(window->sdl3.sdl_window, width, height);
 }
 
 void _glfwGetWindowFrameSizeSDL3(_GLFWwindow* window,
@@ -654,30 +659,41 @@ GLFWbool _glfwWindowVisibleSDL3(_GLFWwindow* window)
 void _glfwPollEventsSDL3(void)
 {
     SDL_Event event;
+    _GLFWwindow *glfw_window = NULL;
     while (SDL_PollEvent(&event))
     {
+        SDL_Window *sdl_window = SDL_GetWindowFromID(event.window.windowID);
+        if (!sdl_window)
+            glfw_window = SDL_GetPointerProperty(
+                SDL_GetWindowProperties(sdl_window),
+                GLFW_SDL_WIN_PROP_NAME, NULL);
         // TODO: Implement all of the events...
         // SDL will produce the events based on its backend, we just have to process them into glfw calls for the app
         // The intenal APIs you need are in input.c, they trigger the callbacks for you too, dw about them
         // processSDLEvent(event)
         switch (event) {
+            // If window is not highdpi, window resized and pixel size are the same
+            // If window is highdpi, resized carries logical res, pixel size carries physical pixel res
             case SDL_EVENT_WINDOW_RESIZED:
-                SDL_Window *sdl_window = SDL_GetWindowFromID(event.window.windowID);
-                if (!sdl_window) break;
-                _GLFWwindow *w = SDL_GetPointerProperty(
-                    SDL_GetWindowProperties(sdl_window),
-                    SDL_GetWindowTitle(sdl_window), NULL);
-                if (!w) break;
-
-                _glfwInputWindowSize(w, event.window.data1, event.window.data2);
-                if (!w->wndconfig.scaleFramebuffer)
-                    _glfwInputFramebufferSize(w, d1, d2);
+                if (!glfw_window) break;
+                _glfwInputWindowSize(glfw_window, event.window.data1, event.window.data2);
+                // If window is not hidpi, framebuffer and window sizes map 1:1, so send window size
+                // OS does the blurry scaling if this is actually a highdpi display.
+                if (!window_has_hidpi(glfw_window))
+                    _glfwInputFramebufferSize(glfw_window, event.window.data1, event.window.data2);
                 break;
 
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                if (w->wndconfig.scaleFramebuffer)
-                    _glfwInputFramebufferSize(w, d1, d2);
+                if (!glfw_window) break;
+                // If its hidpi, set the raw physical pixels for framebuffer size
+                if (window_has_hidpi(glfw_window))
+                    _glfwInputFramebufferSize(glfw_window, event.window.data1, event.window.data2);
                 break;
+
+            default:
+                char buffer[1024];
+                SDL_GetEventDescription(&event, buffer, sizeof(buffer));
+                _glfwInputError(GLFW_FEATURE_UNIMPLEMENTED, "SDL: Event is unimplemented: %s ", buffer);
         }
     }
 }
@@ -697,7 +713,7 @@ void _glfwWaitEventsTimeoutSDL3(double timeout)
 void _glfwPostEmptyEventSDL3(void)
 {
     SDL_Event event;
-    SDL_PushEvent(&event); // Note: This is subject to event filter, don't set it!
+    SDL_PushEvent(&event); // Note: This is subject to event filter, don't set it! Maybe swap to SDL_PeekEvent.
 }
 
 void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos)

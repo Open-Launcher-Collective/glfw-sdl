@@ -31,6 +31,7 @@
 #define GLFW_SDL3_MONITOR_STATE         _GLFWmonitorSDL3 sdl3;
 #define GLFW_SDL3_CURSOR_STATE          _GLFWcursorSDL3 sdl3;
 
+#define GLFW_SDL_WIN_PROP_NAME "GLFW_WINDOW"
 #include <SDL3/SDL.h>
 
 // SDL3-specific per-window data
