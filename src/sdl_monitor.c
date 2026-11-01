@@ -29,57 +29,79 @@
 
 #include <stdlib.h>
 
-static GLFWvidmode sdl_to_glfw_vidmode(const SDL_DisplayMode* sdl_mode)
+static GLFWbool sdl_to_glfw_vidmode(const SDL_DisplayMode* sdl_mode, GLFWvidmode* mode)
 {
-    GLFWvidmode mode;
-    mode.width = sdl_mode->w;
-    mode.height = sdl_mode->h;
-    mode.refreshRate = (int)(sdl_mode->refresh_rate + 0.5f); // Round
+    if (!sdl_mode || !mode) return GLFW_FALSE;
+    mode->width = sdl_mode->w;
+    mode->height = sdl_mode->h;
+    mode->refreshRate = (int)(sdl_mode->refresh_rate + 0.5f); // Round
     const SDL_PixelFormatDetails* pixel_format_details = SDL_GetPixelFormatDetails(sdl_mode->format);
     if (pixel_format_details == NULL) {
         _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: Failed to grab monitor pixel format details. Guessing RGB888.");
-        mode.redBits = 8;
-        mode.greenBits = 8;
-        mode.blueBits = 8;
+        mode->redBits = 8;
+        mode->greenBits = 8;
+        mode->blueBits = 8;
     } else {
-        mode.redBits = pixel_format_details->Rbits;
-        mode.greenBits = pixel_format_details->Gbits;
-        mode.blueBits = pixel_format_details->Bbits;
+        mode->redBits = pixel_format_details->Rbits;
+        mode->greenBits = pixel_format_details->Gbits;
+        mode->blueBits = pixel_format_details->Bbits;
     }
-    return mode;
+    return GLFW_TRUE;
 }
 
-// Might be candidate for internal API
-static _GLFWmonitor* sdl_to_glfw_display(const SDL_DisplayID sdl_display) {
+static void refresh_current_mode(_GLFWmonitor *monitor) {
+    const SDL_DisplayMode* current_sdl_mode = SDL_GetCurrentDisplayMode(monitor->sdl3.sdl_display_id);
+    sdl_to_glfw_vidmode(current_sdl_mode, &monitor->currentMode);
+}
+
+static void refresh_modes(_GLFWmonitor *monitor) {
     int mode_count = 0;
+
+    // If error, skip setting modes, keep the old stuff.
+    SDL_DisplayMode** sdl_modes = SDL_GetFullscreenDisplayModes(monitor->sdl3.sdl_display_id, &mode_count);
+    if (_glfwSdlCheckError(sdl_modes)) {
+        // We are allowed to have 0 modes yet have a current mode according to windows backend behaviour.
+        monitor->modes = _glfw_realloc(monitor->modes, mode_count * sizeof(GLFWvidmode));
+        monitor->modeCount = mode_count;
+        // GLFW sorts the modes for us in the common API impl, we don't need to sort it.
+        for (int i2 = 0; i2 < mode_count; i2++) {
+            monitor->modes[i2] = (GLFWvidmode){0}; // We may have stale data, zero it out
+            sdl_to_glfw_vidmode(sdl_modes[i2], &monitor->modes[i2]);
+        }
+        if (monitor->sdl3.sdl_display_modes) SDL_free(monitor->sdl3.sdl_display_modes);
+        monitor->sdl3.sdl_display_modes = sdl_modes;
+    }
+}
+
+// Returns converted sdl to glfw display/monitor and puts any unstored SDL monitors into GLFW state.
+//
+static _GLFWmonitor* sdl_display_to_glfw_state(const SDL_DisplayID sdl_display) {
+    // NOTE: Duplicate displays would be a leak due to the use of
+    // SDL_GetFullscreenDisplayModes() in refresh_modes
+    for (int i = 0; i < _glfw.monitorCount; i++) {
+        if (_glfw.monitors[i]->sdl3.sdl_display_id == sdl_display) {
+            refresh_modes(_glfw.monitors[i]);
+            return _glfw.monitors[i];
+        }
+    }
 
     const char *sdl_display_name = SDL_GetDisplayName(sdl_display);
     if (!_glfwSdlCheckError(sdl_display_name)) return NULL;
 
-    const SDL_DisplayMode *sdl_current_mode = SDL_GetCurrentDisplayMode(sdl_display);
-    if (!_glfwSdlCheckError(sdl_current_mode)) return NULL;
-    const GLFWvidmode current_mode = sdl_to_glfw_vidmode(sdl_current_mode);
+    _GLFWmonitor* monitor = _glfwAllocMonitor(sdl_display_name,0, 0);
+    monitor->sdl3.sdl_display_id = sdl_display;
+    refresh_modes(monitor);
 
-    // We cannot distinguish between failure and 0 modes without using errors.
-    // This is fine, we can roll with 0 modes. Windows does.
-    SDL_DisplayMode** sdl_modes = SDL_GetFullscreenDisplayModes(sdl_display, &mode_count);
+    const float dpi = 96.0f; // Assume 96 DPI to guesstimate size. It does not have to be accurate (also what wayland does)
+    float scale = SDL_GetDisplayContentScale(sdl_display); // Use scale to get better guess
+    if (scale <= 0.0f) scale = 1.0f;
+    monitor->widthMM  = (int)((monitor->currentMode.width  / scale) * 25.4f / dpi);
+    monitor->heightMM = (int)((monitor->currentMode.height / scale) * 25.4f / dpi);
 
-    const int dpi = 96; // Assume 96 DPI to guesstimate size. It does not have to be accurate.
-    _GLFWmonitor* monitor = _glfwAllocMonitor(sdl_display_name,
-                                              (int) (current_mode.width * 25.4f / dpi),
-                                              (int) (current_mode.height * 25.4f / dpi));
-
-    monitor->modeCount = mode_count;
-    monitor->modes = _glfw_realloc(monitor->modes, mode_count * sizeof(GLFWvidmode));
-    monitor->sdl3.sdl_display_modes = sdl_modes; // Keep this in sync with order and count with GLFW modes for translation
-    for (int i2 = 0; i2 < mode_count; i2++) {
-        monitor->modes[i2] = sdl_to_glfw_vidmode(sdl_modes[i2]);
-    }
-    monitor->currentMode = current_mode;
-
-    // GLFW sorts the modes for us in the common API impl, we don't need to sort it.
-
-    SDL_free(sdl_modes);
+    // This can fail, we don't care. Other platforms don't care if there's no designated "primary"
+    const SDL_DisplayID sdl_primary_display = SDL_GetPrimaryDisplay();
+    // Only requirement here is to keep the designated primary monitor in index 0.
+    _glfwInputMonitor(monitor, GLFW_CONNECTED, (sdl_primary_display == sdl_display) ? _GLFW_INSERT_FIRST : _GLFW_INSERT_LAST);
     return monitor;
 }
 
@@ -87,25 +109,23 @@ static _GLFWmonitor* sdl_to_glfw_display(const SDL_DisplayID sdl_display) {
 //////                       GLFW internal API                      //////
 //////////////////////////////////////////////////////////////////////////
 
-// We need to do this state conversion because of how monitor.c uses GLFW state for public API.
-bool _glfwInitMonitorsSDL3(void)
-{
+GLFWbool _glfwRefreshMonitors(void) {
     int display_count = 0;
-    // This can fail, we don't care. Other platforms don't care if there's no designated "primary".
-    const SDL_DisplayID sdl_primary_display = SDL_GetPrimaryDisplay();
     SDL_DisplayID* sdl_displays = SDL_GetDisplays(&display_count);
-
     if (!_glfwSdlCheckError(sdl_displays)) return GLFW_FALSE;
     for (int i1 = 0; i1 < display_count; i1++) {
-        _GLFWmonitor *monitor = sdl_to_glfw_display(sdl_displays[i1]);
-        if (!monitor) {
-            continue;
-        }
-        monitor->sdl3.sdl_display_id = sdl_displays[i1];
-        _glfwInputMonitor(monitor, GLFW_CONNECTED, (sdl_primary_display == sdl_displays[i1]) ? _GLFW_INSERT_FIRST : _GLFW_INSERT_LAST);
+        sdl_display_to_glfw_state(sdl_displays[i1]);
     }
     SDL_free(sdl_displays);
     return GLFW_TRUE;
+}
+
+// We need to do this state conversion because of how monitor.c uses GLFW state for public API.
+// We can't fully offload state to SDL without a loot of breaking changes with the other backends.
+// Event handling has to properly populate this and keep in sync with SDL.
+GLFWbool _glfwInitMonitorsSDL3(void)
+{
+    return _glfwRefreshMonitors();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -114,6 +134,8 @@ bool _glfwInitMonitorsSDL3(void)
 
 void _glfwFreeMonitorSDL3(_GLFWmonitor* monitor)
 {
+    // GLFW frees the modes and ramps
+    if (monitor->sdl3.sdl_display_modes) SDL_free(monitor->sdl3.sdl_display_modes);
 }
 
 void _glfwGetMonitorPosSDL3(_GLFWmonitor* monitor, int* xpos, int* ypos)
@@ -131,7 +153,7 @@ void _glfwGetMonitorContentScaleSDL3(_GLFWmonitor* monitor,
                                      float* xscale, float* yscale)
 {
     const float scale = SDL_GetDisplayContentScale(monitor->sdl3.sdl_display_id);
-    if (!_glfwSdlCheckError(scale)) return;
+    if (_glfwSdlCheckError(scale <= 0.0f)) return;
     if (xscale)
         *xscale = scale;
     if (yscale)
@@ -157,9 +179,10 @@ void _glfwGetMonitorWorkareaSDL3(_GLFWmonitor* monitor,
 
 GLFWvidmode* _glfwGetVideoModesSDL3(_GLFWmonitor* monitor, int* found)
 {
+    refresh_modes(monitor);
     if (!monitor->modes) {
         *found = 0;
-        return GLFW_FALSE;
+        return NULL;
     }
     *found = monitor->modeCount;
     return monitor->modes;
@@ -167,9 +190,8 @@ GLFWvidmode* _glfwGetVideoModesSDL3(_GLFWmonitor* monitor, int* found)
 
 GLFWbool _glfwGetVideoModeSDL3(_GLFWmonitor* monitor, GLFWvidmode* mode)
 {
-    const SDL_DisplayMode *sdl_current_mode = SDL_GetCurrentDisplayMode(monitor->sdl3.sdl_display_id);
-    if (!_glfwSdlCheckError(sdl_current_mode)) return GLFW_FALSE;
-    *mode = sdl_to_glfw_vidmode(sdl_current_mode);
+    refresh_current_mode(monitor);
+    *mode = monitor->currentMode;
     return GLFW_TRUE;
 }
 

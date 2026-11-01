@@ -46,7 +46,7 @@ typedef struct _GLFWwindowSDL3
 typedef struct _GLFWmonitorSDL3
 {
     SDL_DisplayID sdl_display_id;
-    // This is synced in count and order with normal GLFW modes list
+    // MUST BE SDL_FREE'ED AFTER USE. This is synced in count and order with normal GLFW modes list
     SDL_DisplayMode** sdl_display_modes;
 } _GLFWmonitorSDL3;
 
@@ -67,8 +67,6 @@ typedef struct _GLFWlibrarySDL3
     SDL_Scancode         scancodes[GLFW_KEY_LAST + 1];
 } _GLFWlibrarySDL3;
 
-bool _glfwInitMonitorsSDL3(void);
-
 GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform);
 int _glfwInitSDL3(void);
 void _glfwTerminateSDL3(void);
@@ -81,6 +79,9 @@ GLFWvidmode* _glfwGetVideoModesSDL3(_GLFWmonitor* monitor, int* found);
 GLFWbool _glfwGetVideoModeSDL3(_GLFWmonitor* monitor, GLFWvidmode* mode);
 GLFWbool _glfwGetGammaRampSDL3(_GLFWmonitor* monitor, GLFWgammaramp* ramp);
 void _glfwSetGammaRampSDL3(_GLFWmonitor* monitor, const GLFWgammaramp* ramp);
+
+GLFWbool _glfwInitMonitorsSDL3(void);
+GLFWbool _glfwRefreshMonitors(void);
 
 GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window, const _GLFWwndconfig* wndconfig, const _GLFWctxconfig* ctxconfig, const _GLFWfbconfig* fbconfig);
 void _glfwDestroyWindowSDL3(_GLFWwindow* window);
