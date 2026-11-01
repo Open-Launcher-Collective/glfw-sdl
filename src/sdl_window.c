@@ -35,6 +35,25 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Main-thread only
+static _GLFWwindow* sdl_to_glfw_window(SDL_Window *sdl_window) {
+    if (!sdl_window)
+        return SDL_GetPointerProperty(
+            SDL_GetWindowProperties(sdl_window),
+            GLFW_SDL_WIN_PROP_NAME, NULL);
+    return NULL;
+}
+
+static SDL_DisplayMode * sdl_to_glfw_displaymode(_GLFWwindow *window, const GLFWvidmode *best) {
+    return window->monitor->sdl3.sdl_display_modes[best - window->monitor->modes];
+}
+
+// Main-thread only
+static bool window_has_flags(_GLFWwindow* window, Uint64 has_flags) {
+    const SDL_WindowFlags window_flags = SDL_GetWindowFlags(window->sdl3.sdl_window);
+    return (window_flags & has_flags) != 0;
+}
+
 static void applySizeLimits(_GLFWwindow* window, int* width, int* height)
 {
     if (window->numer != GLFW_DONT_CARE && window->denom != GLFW_DONT_CARE)
@@ -65,8 +84,20 @@ static void fitToMonitor(_GLFWwindow* window)
     window->null.height = mode.height;
 }
 
+// Make the specified window and its video mode active on its monitor
+//
 static void acquireMonitor(_GLFWwindow* window)
 {
+    // Fullscreen handling. Moves it to requested monitor/location.
+    const SDL_DisplayMode* sdl_mode = NULL;
+    const GLFWvidmode* best = _glfwChooseVideoMode(window->monitor, &window->videoMode);
+    if (!best)
+        // In case we found 0 modes, fallback to current one.
+        sdl_mode = SDL_GetCurrentDisplayMode(window->monitor->sdl3.sdl_display_id);
+    else
+        sdl_mode = sdl_to_glfw_displaymode(window, best);
+    _glfwSdlCheckError(
+        SDL_SetWindowFullscreenMode(window->sdl3.sdl_window, sdl_mode));
     _glfwInputMonitorWindow(window->monitor, window);
 }
 
@@ -145,6 +176,7 @@ static bool window_has_hidpi(_GLFWwindow *w)
 //////                       GLFW platform API                      //////
 //////////////////////////////////////////////////////////////////////////
 
+
 GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                                const _GLFWwndconfig* wndconfig,
                                const _GLFWctxconfig* ctxconfig,
@@ -206,12 +238,12 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // visible handled post-window creation
     set_SDL_flag(!wndconfig->decorated, SDL_WINDOW_BORDERLESS, &sdl_window_flags); // inverted
     set_SDL_flag(wndconfig->focused, SDL_WINDOW_INPUT_FOCUS, &sdl_window_flags);
-    // autoiconify must be handled as either watch or glfwpollevents
+    // autoiconify must be handled as either watch or glfwpollevents or _glfwInputWindowFocus callback (trigger on keyboard focus)
     set_SDL_flag(wndconfig->floating, SDL_WINDOW_ALWAYS_ON_TOP, &sdl_window_flags);
     set_SDL_flag(wndconfig->maximized, SDL_WINDOW_MAXIMIZED, &sdl_window_flags);
-    // centerCursor must be handled post-creation via SDL_WarpMouseInWindow
+    // centerCursor handled post-creation via SDL_WarpMouseInWindow (requires sdl fork or at least hook for android)
     // focusOnShow must be handled as either watch or glfwpollevents
-    // mousePassthrough must be handled post-creation via SDL_SetWindowMousePassthrough (https://github.com/libsdl-org/SDL/pull/14561/changes)
+    // TODO: mousePassthrough must be handled post-creation via SDL_SetWindowMousePassthrough (https://github.com/libsdl-org/SDL/pull/14561/changes)
     // scaleToMonitor == false must be handled via event SDL_EVENT_WINDOW_DISPLAY_CHANGED, this is documented to be Win
     // and X11 only, not worth supporting, setting this to false is stupid, why is it the GLFW default anyway?
     set_SDL_flag(wndconfig->scaleFramebuffer, SDL_WINDOW_HIGH_PIXEL_DENSITY, &sdl_window_flags);
@@ -289,35 +321,16 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
 
     window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, sdl_window_flags);
     if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
-    window->sdl3.sdl_properties_id = SDL_GetWindowProperties(window->sdl3.sdl_window);
     // Save the GLFWWindow for use elsewhere
-    SDL_SetPointerProperty(window->sdl3.sdl_properties_id, GLFW_SDL_WIN_PROP_NAME, window);
+    SDL_SetPointerProperty(SDL_GetWindowProperties(window->sdl3.sdl_window), GLFW_SDL_WIN_PROP_NAME, window);
 
     // We already set it fullscreen with the flag but am paranoid
     _glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true));
 
     // Handle wndconfig (2/2)
-    if (!wndconfig->softFullscreen) {
-        // Fullscreen handling. Moves it to requested monitor/location.
-        const SDL_DisplayMode* sdl_mode = NULL;
-        const GLFWvidmode* best = _glfwChooseVideoMode(window->monitor, &window->videoMode);
-        if (!best)
-            // In case we found 0 modes, fallback to current one.
-            sdl_mode = SDL_GetCurrentDisplayMode(window->monitor->sdl3.sdl_display_id);
-        else
-            sdl_mode = _glfwChooseVideoMode(window->monitor, best);
-
-        if (window->monitor) {
-            _glfwSdlCheckError(SDL_SetWindowFullscreenMode(window->sdl3.sdl_window, sdl_mode));
-        } else if (sdl_window_flags & SDL_WINDOW_FULLSCREEN) SDL_SetWindowPosition(window->sdl3.sdl_window, wndconfig->xpos, wndconfig->ypos);
-    }
-    // mousePassthrough remains a PR https://github.com/libsdl-org/SDL/pull/14561
-    if (wndconfig->mousePassthrough)
-        _glfwSetWindowMousePassthroughSDL3(window, GLFW_TRUE);
-
-    // Impl this again
     if (wndconfig->visible) {
-        if (window->monitor)
+        // if exclusive fullscreen
+        if (window->monitor && !wndconfig->softFullscreen)
         {
             _glfwShowWindowSDL3(window);
             _glfwFocusWindowSDL3(window);
@@ -326,6 +339,11 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
             if (wndconfig->centerCursor)
                 _glfwCenterCursorInContentArea(window);
         }
+        // if borderless fullscreen
+        else if (sdl_window_flags & SDL_WINDOW_FULLSCREEN) {
+            SDL_SetWindowPosition(window->sdl3.sdl_window, wndconfig->xpos, wndconfig->ypos);
+        }
+        // windowed
         else
         {
             if (wndconfig->visible)
@@ -336,6 +354,10 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
             }
         }
     }
+
+    // mousePassthrough remains a PR https://github.com/libsdl-org/SDL/pull/14561
+    if (wndconfig->mousePassthrough)
+        _glfwSetWindowMousePassthroughSDL3(window, GLFW_TRUE);
 
     return GLFW_TRUE;
 }
@@ -600,7 +622,7 @@ GLFWbool _glfwRawMouseMotionSupportedSDL3(void)
 
 void _glfwShowWindowSDL3(_GLFWwindow* window)
 {
-    window->null.visible = GLFW_TRUE;
+    SDL_ShowWindow(window->sdl3.sdl_window);
 }
 
 void _glfwRequestWindowAttentionSDL3(_GLFWwindow* window)
@@ -620,53 +642,44 @@ void _glfwHideWindowSDL3(_GLFWwindow* window)
 
 void _glfwFocusWindowSDL3(_GLFWwindow* window)
 {
-    _GLFWwindow* previous;
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window->sdl3.sdl_window);
 
-    if (_glfw.null.focusedWindow == window)
+    if (flags & SDL_WINDOW_INPUT_FOCUS)
         return;
 
-    if (!window->null.visible)
+    if (!(flags & SDL_WINDOW_HIDDEN))
         return;
 
-    previous = _glfw.null.focusedWindow;
-    _glfw.null.focusedWindow = window;
+    SDL_SetWindowFocusable(window->sdl3.sdl_window, true);
 
-    if (previous)
-    {
-        _glfwInputWindowFocus(previous, GLFW_FALSE);
-        if (previous->monitor && previous->autoIconify)
-            _glfwIconifyWindowSDL3(previous);
-    }
-
-    _glfwInputWindowFocus(window, GLFW_TRUE);
+    _glfwInputWindowFocus(window,
+        _glfwSdlCheckError(
+            SDL_RaiseWindow(window->sdl3.sdl_window)));
 }
 
 GLFWbool _glfwWindowFocusedSDL3(_GLFWwindow* window)
 {
-    return _glfw.null.focusedWindow == window;
+    *window = *sdl_to_glfw_window(SDL_GetKeyboardFocus());
+    return GLFW_TRUE;
 }
 
 GLFWbool _glfwWindowIconifiedSDL3(_GLFWwindow* window)
 {
-    return window->null.iconified;
+    return window_has_flags(window, SDL_WINDOW_MINIMIZED);
 }
 
 GLFWbool _glfwWindowVisibleSDL3(_GLFWwindow* window)
 {
-    return window->null.visible;
+    return !window_has_flags(window, SDL_WINDOW_HIDDEN);
 }
 
 void _glfwPollEventsSDL3(void)
 {
     SDL_Event event;
-    _GLFWwindow *glfw_window = NULL;
     while (SDL_PollEvent(&event))
     {
         SDL_Window *sdl_window = SDL_GetWindowFromID(event.window.windowID);
-        if (!sdl_window)
-            glfw_window = SDL_GetPointerProperty(
-                SDL_GetWindowProperties(sdl_window),
-                GLFW_SDL_WIN_PROP_NAME, NULL);
+        _GLFWwindow *glfw_window = sdl_to_glfw_window(sdl_window);
         // TODO: Implement all of the events...
         // SDL will produce the events based on its backend, we just have to process them into glfw calls for the app
         // The intenal APIs you need are in input.c, they trigger the callbacks for you too, dw about them

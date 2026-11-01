@@ -39,7 +39,6 @@
 typedef struct _GLFWwindowSDL3
 {
     SDL_Window *sdl_window;
-    SDL_PropertiesID sdl_properties_id;
 } _GLFWwindowSDL3;
 
 // SDL3-specific per-monitor data
