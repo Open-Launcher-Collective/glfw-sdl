@@ -76,34 +76,49 @@ static void applySizeLimits(_GLFWwindow* window, int* width, int* height)
 static void fitToMonitor(_GLFWwindow* window)
 {
     GLFWvidmode mode;
+    int xpos, ypos;
     _glfwGetVideoModeSDL3(window->monitor, &mode);
-    _glfwGetMonitorPosSDL3(window->monitor,
-                           &window->null.xpos,
-                           &window->null.ypos);
+    _glfwGetMonitorPosSDL3(window->monitor, &xpos, &ypos);
     window->null.width = mode.width;
     window->null.height = mode.height;
 }
 
-// Make the specified window and its video mode active on its monitor
+// Make the specified window and its video mode active on specified monitor or current monitor window if monitor == NULL
 //
-static void acquireMonitor(_GLFWwindow* window)
+static void setExclusiveFullscreen(_GLFWwindow* window, _GLFWmonitor *target_monitor)
 {
-    // Fullscreen handling. Moves it to requested monitor/location.
     const SDL_DisplayMode* sdl_mode = NULL;
-    const GLFWvidmode* best = _glfwChooseVideoMode(window->monitor, &window->videoMode);
+    if (!target_monitor) target_monitor = window->monitor;
+    const GLFWvidmode* best = _glfwChooseVideoMode(target_monitor, &window->videoMode);
     if (!best)
         // In case we found 0 modes, fallback to current one.
-        sdl_mode = SDL_GetCurrentDisplayMode(window->monitor->sdl3.sdl_display_id);
+        sdl_mode = SDL_GetCurrentDisplayMode(target_monitor->sdl3.sdl_display_id);
     else
         sdl_mode = sdl_to_glfw_displaymode(window, best);
     _glfwSdlCheckError(
         SDL_SetWindowFullscreenMode(window->sdl3.sdl_window, sdl_mode));
-    _glfwInputMonitorWindow(window->monitor, window);
+    _glfwInputMonitorWindow(target_monitor, window);
+
+    // Apply the set mode.
+    _glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true));
 }
 
-static void releaseMonitor(_GLFWwindow* window)
+static void setBorderlessFullscreen(_GLFWwindow* window) {
+    _glfwSdlCheckError(
+    SDL_SetWindowFullscreenMode(window->sdl3.sdl_window, NULL));
+}
+
+static void enableFullscreen(_GLFWwindow* window)
 {
-    if (window->monitor->window != window)
+    if (!_glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true)))
+        return;
+
+    _glfwInputMonitorWindow(window->monitor, NULL);
+}
+
+static void disableFullscreen(_GLFWwindow* window)
+{
+    if (!_glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, false)))
         return;
 
     _glfwInputMonitorWindow(window->monitor, NULL);
@@ -132,14 +147,16 @@ const char* _glfwSdlCheckStringError(const char* value)
     return value;
 }
 
-SDL_Surface* glfwImageToSDLSurface(const GLFWimage* image)
+SDL_Surface* glfwImageToSDLSurface(const GLFWimage* image, SDL_PixelFormat format)
 {
     if (!image || !image->pixels || image->width <= 0 || image->height <= 0)
         return NULL;
     SDL_Surface* result = SDL_CreateSurfaceFrom(
         image->width,
         image->height,
-        SDL_PIXELFORMAT_RGBA32,
+        // While GLFW does always seem to use SDL_PIXELFORMAT_RGBA32, GLFWImage documentation
+        // states that the format is function dependent. Therefore the function impl should pass format.
+        format,
         image->pixels,
         image->width * 4
     );
@@ -180,8 +197,7 @@ static bool window_has_hidpi(_GLFWwindow *w)
 GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                                const _GLFWwndconfig* wndconfig,
                                const _GLFWctxconfig* ctxconfig,
-                               const _GLFWfbconfig* fbconfig)
-{
+                               const _GLFWfbconfig* fbconfig) {
     // We ignore whether this says GLFW_EGL_CONTEXT_API because SDL doesn't give you an option to pick. It's automatic.
     // We can't use SDL_HINT_VIDEO_FORCE_EGL cause we have to SDL_Init(SDL_INIT_VIDEO) at glfwInit()
     // because of all the other APIs that are available, pre-window creation.
@@ -196,19 +212,20 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     /*
         GLFW Fullscreen handling is abysmal
 
-        If window->monitor is defined, do exclusive fullscreen
+        If window->monitor is defined BUT we DONT have to change video modes, do borderless fullscreen
+        - SDL_SetWindowPosition to change monitors
+        - cursed detection scheme
+
+        If window->monitor is defined BUT we have to change video modes, do exclusive fullscreen
         - Make sure to honor GLFW_REFRESH_RATE with _glfwChooseVideoMode;
         - SDL_SetWindowFullscreen is borderless
         - SDL_SetWindowFullscreenMode has fallbacks that are better than borderless
-        - Set monitor/vidmode psot-window-creation
-
 
         if window->monitor isn't defined
         - Yay we don't have to handle what monitor it goes in (xy pos is in stitched virtual desktop coords space)
-        - It might be borderless fullscreen (cursed detection scheme)
         - Set XY pos post-window creation
 
-        Both have location manipulation post-window creation, which is the one conflict
+        All have location manipulation post-window creation, which is the one conflict
     */
 
     Uint64 sdl_window_flags = SDL_UINT64_C(0x0000000000000000);
@@ -216,21 +233,8 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // TESTME: Start with hidden, might possibly be weird on some platforms. Probably not, SDL3 bug if it is.
     // This is done so we can request exclusive fullscreen after window creation
     sdl_window_flags |= SDL_WINDOW_HIDDEN;
-
-    // This is the verbatim method to do borderless windows as said in the docs, very cursed
-    GLFWvidmode mode;
-    if (!window->monitor && _glfwGetVideoModeSDL3(window->monitor, &mode)) {
-        if (
-            mode.redBits == fbconfig->redBits &&
-            mode.greenBits == fbconfig->greenBits &&
-            mode.blueBits == fbconfig->blueBits &&
-            mode.refreshRate == _glfw.hints.refreshRate) {
-            // SDL defaults to borderless fullscreen. use SDL_SetWindowFullscreenMode for exclusive fullscreen.
-            // Wayland may have funny behaviour.
-            sdl_window_flags |= SDL_WINDOW_FULLSCREEN;
-            }
-    // Set flag for exclusive fullscreen too (they're both fullscreen under SDL)
-    } else if (window->monitor) sdl_window_flags |= SDL_WINDOW_FULLSCREEN;
+    // If monitor is not NULL, fullscreen. Whether exclusive or borderless is post-window creation
+    if (window->monitor) sdl_window_flags |= SDL_WINDOW_FULLSCREEN;
 
 
     // Handle wndconfig (1/2)
@@ -324,35 +328,43 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // Save the GLFWWindow for use elsewhere
     SDL_SetPointerProperty(SDL_GetWindowProperties(window->sdl3.sdl_window), GLFW_SDL_WIN_PROP_NAME, window);
 
-    // We already set it fullscreen with the flag but am paranoid
-    _glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true));
-
     // Handle wndconfig (2/2)
-    if (wndconfig->visible) {
-        // if exclusive fullscreen
-        if (window->monitor && !wndconfig->softFullscreen)
-        {
-            _glfwShowWindowSDL3(window);
-            _glfwFocusWindowSDL3(window);
-            acquireMonitor(window);
-
-            if (wndconfig->centerCursor)
-                _glfwCenterCursorInContentArea(window);
+    if (wndconfig->visible)
+    {
+        // This is the verbatim method to do borderless windows as said in the docs, very cursed
+        // The docs didn't compare width and height so am not either
+        GLFWvidmode mode;
+        bool isBorderless = false;
+        if (!window->monitor && _glfwGetVideoModeSDL3(window->monitor, &mode)) {
+            isBorderless = wndconfig->softFullscreen ||
+                    (mode.redBits == fbconfig->redBits &&
+                    mode.greenBits == fbconfig->greenBits &&
+                    mode.blueBits == fbconfig->blueBits &&
+                    mode.refreshRate == _glfw.hints.refreshRate);
         }
-        // if borderless fullscreen
-        else if (sdl_window_flags & SDL_WINDOW_FULLSCREEN) {
-            SDL_SetWindowPosition(window->sdl3.sdl_window, wndconfig->xpos, wndconfig->ypos);
-        }
-        // windowed
-        else
-        {
-            if (wndconfig->visible)
+        // if fullscreen
+        if (window->monitor) {
+            // if borderless fullscreen (priority)
+            if (isBorderless) {
+                // This sets what monitor it goes in. Name isn't very intuitive, read its docs.
+                SDL_SetWindowPosition(window->sdl3.sdl_window, wndconfig->xpos, wndconfig->ypos);
+            }
+            // if exclusive fullscreen
+            else
             {
-                _glfwShowWindowSDL3(window);
-                if (wndconfig->focused)
-                    _glfwFocusWindowSDL3(window);
+                setExclusiveFullscreen(window, window->monitor);
+                enableFullscreen(window);
+
+                if (wndconfig->centerCursor)
+                    _glfwCenterCursorInContentArea(window);
             }
         }
+
+        // nothing to do for windowed
+
+        _glfwShowWindowSDL3(window);
+        if (wndconfig->focused)
+            _glfwFocusWindowSDL3(window);
     }
 
     // mousePassthrough remains a PR https://github.com/libsdl-org/SDL/pull/14561
@@ -365,10 +377,9 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
 void _glfwDestroyWindowSDL3(_GLFWwindow* window)
 {
     if (window->monitor)
-        releaseMonitor(window);
+        disableFullscreen(window);
 
-    if (_glfw.null.focusedWindow == window)
-        _glfw.null.focusedWindow = NULL;
+    SDL_DestroyWindow(window->sdl3.sdl_window);
 
     if (window->context.destroy)
         window->context.destroy(window);
@@ -376,10 +387,12 @@ void _glfwDestroyWindowSDL3(_GLFWwindow* window)
 
 void _glfwSetWindowTitleSDL3(_GLFWwindow* window, const char* title)
 {
+    SDL_SetWindowTitle(window->sdl3.sdl_window, title);
 }
 
 void _glfwSetWindowIconSDL3(_GLFWwindow* window, int count, const GLFWimage* images)
 {
+    SDL_SetWindowIcon(window->sdl3.sdl_window, glfwImageToSDLSurface(images, SDL_PIXELFORMAT_RGBA32));
 }
 
 void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
@@ -388,28 +401,40 @@ void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
                                int width, int height,
                                int refreshRate)
 {
-    if (window->monitor == monitor)
-    {
-        if (!monitor)
-        {
+    // While not in the func docs, this is documented to have the same borderless fullscreen
+    // behaviour as glfwCreateWindow in window guide
+
+    // if fullscreen
+    if (monitor) {
+        GLFWvidmode current_mode;
+        _glfwGetVideoModeSDL3(window->monitor, &current_mode);
+        bool isBorderless = _glfw.hints.window.softFullscreen ||
+                (current_mode.redBits == _glfw.hints.framebuffer.redBits &&
+                 current_mode.greenBits == _glfw.hints.framebuffer.greenBits &&
+                 current_mode.blueBits == _glfw.hints.framebuffer.blueBits &&
+                 current_mode.refreshRate == _glfw.hints.refreshRate);
+        // if borderless fullscreen
+        if (isBorderless) {
             _glfwSetWindowPosSDL3(window, xpos, ypos);
-            _glfwSetWindowSizeSDL3(window, width, height);
+            setBorderlessFullscreen(window);
+            enableFullscreen(window);
         }
-
-        return;
+        // if exclusive fullscreen
+        else {
+            // The other platforms kinda ignore refreshRate? Am following the docs description though.
+            if (!window->videoMode.refreshRate || window->videoMode.refreshRate == GLFW_DONT_CARE) {
+                int old_refresh = window->videoMode.refreshRate;
+                window->videoMode.refreshRate = refreshRate;
+                setExclusiveFullscreen(window, monitor);
+                enableFullscreen(window);
+                window->videoMode.refreshRate = old_refresh;
+            }
+            // The other platforms use window->monitor instead of user provided one too?? Am still following docs?
+            setExclusiveFullscreen(window, monitor);
+            enableFullscreen(window);
+        }
     }
-
-    if (window->monitor)
-        releaseMonitor(window);
-
-    _glfwInputWindowMonitor(window, monitor);
-
-    if (window->monitor)
-    {
-        window->null.visible = GLFW_TRUE;
-        acquireMonitor(window);
-        fitToMonitor(window);
-    }
+    // windowed
     else
     {
         _glfwSetWindowPosSDL3(window, xpos, ypos);
@@ -419,23 +444,12 @@ void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
 
 void _glfwGetWindowPosSDL3(_GLFWwindow* window, int* xpos, int* ypos)
 {
-    if (xpos)
-        *xpos = window->null.xpos;
-    if (ypos)
-        *ypos = window->null.ypos;
+    SDL_GetWindowPosition(window->sdl3.sdl_window, xpos, ypos);
 }
 
 void _glfwSetWindowPosSDL3(_GLFWwindow* window, int xpos, int ypos)
 {
-    if (window->monitor)
-        return;
-
-    if (window->null.xpos != xpos || window->null.ypos != ypos)
-    {
-        window->null.xpos = xpos;
-        window->null.ypos = ypos;
-        _glfwInputWindowPos(window, xpos, ypos);
-    }
+    SDL_SetWindowPosition(window->sdl3.sdl_window, xpos, ypos);
 }
 
 void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height)
@@ -445,35 +459,21 @@ void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height)
 
 void _glfwSetWindowSizeSDL3(_GLFWwindow* window, int width, int height)
 {
-    if (window->monitor)
-        return;
-
-    if (window->null.width != width || window->null.height != height)
-    {
-        window->null.width = width;
-        window->null.height = height;
-        _glfwInputFramebufferSize(window, width, height);
-        _glfwInputWindowDamage(window);
-        _glfwInputWindowSize(window, width, height);
-    }
+    SDL_SetWindowSize(window->sdl3.sdl_window, width, height);
 }
 
 void _glfwSetWindowSizeLimitsSDL3(_GLFWwindow* window,
                                   int minwidth, int minheight,
                                   int maxwidth, int maxheight)
 {
-    int width = window->null.width;
-    int height = window->null.height;
-    applySizeLimits(window, &width, &height);
-    _glfwSetWindowSizeSDL3(window, width, height);
+    SDL_SetWindowMinimumSize(window->sdl3.sdl_window, minwidth, minheight);
+    SDL_SetWindowMaximumSize(window->sdl3.sdl_window, maxwidth, maxheight);
 }
 
 void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int n, int d)
 {
-    int width = window->null.width;
-    int height = window->null.height;
-    applySizeLimits(window, &width, &height);
-    _glfwSetWindowSizeSDL3(window, width, height);
+
+    SDL_SetWindowAspectRatio(window->sdl3.sdl_window, (float) n/d, (float) n/d);
 }
 
 void _glfwGetFramebufferSizeSDL3(_GLFWwindow* window, int* width, int* height)
@@ -531,7 +531,7 @@ void _glfwIconifyWindowSDL3(_GLFWwindow* window)
         _glfwInputWindowIconify(window, GLFW_TRUE);
 
         if (window->monitor)
-            releaseMonitor(window);
+            disableFullscreen(window);
     }
 }
 
@@ -543,7 +543,7 @@ void _glfwRestoreWindowSDL3(_GLFWwindow* window)
         _glfwInputWindowIconify(window, GLFW_FALSE);
 
         if (window->monitor)
-            acquireMonitor(window);
+            setFullscreenMode(window);
     }
     else if (window->null.maximized)
     {
@@ -791,7 +791,7 @@ GLFWbool _glfwCreateCursorSDL3(_GLFWcursor* cursor,
                                const GLFWimage* image,
                                int xhot, int yhot)
 {
-    cursor->sdl3.sdl3_cursor = SDL_CreateColorCursor(glfwImageToSDLSurface(image), xhot, yhot);
+    cursor->sdl3.sdl3_cursor = SDL_CreateColorCursor(glfwImageToSDLSurface(image, SDL_PIXELFORMAT_RGBA32), xhot, yhot);
     return _glfwSdlCheckError(cursor->sdl3.sdl3_cursor);
 }
 
