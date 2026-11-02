@@ -27,7 +27,8 @@
 
 #include "internal.h"
 
-#include <stdlib.h>
+#include <SDL3/SDL_video.h>
+#include <assert.h>
 
 static GLFWbool sdl_to_glfw_vidmode(const SDL_DisplayMode* sdl_mode, GLFWvidmode* mode)
 {
@@ -73,24 +74,32 @@ static void refresh_modes(_GLFWmonitor *monitor) {
     }
 }
 
-// Returns converted sdl to glfw display/monitor and puts any unstored SDL monitors into GLFW state.
-//
-static _GLFWmonitor* sdl_display_to_glfw_state(const SDL_DisplayID sdl_display) {
-    // NOTE: Duplicate displays would be a leak due to the use of
-    // SDL_GetFullscreenDisplayModes() in refresh_modes
+static bool check_if_duplicate_display(SDL_DisplayID sdl_display_id) {
     for (int i = 0; i < _glfw.monitorCount; i++) {
-        if (_glfw.monitors[i]->sdl3.sdl_display_id == sdl_display) {
-            refresh_modes(_glfw.monitors[i]);
-            return _glfw.monitors[i];
+        if (_glfw.monitors[i]->sdl3.sdl_display_id == sdl_display_id) {
+            return true;
         }
     }
+    return false;
+}
 
+static bool check_if_display_present(_GLFWmonitor* monitor, SDL_DisplayID* sdl_displays, int sdl_display_count) {
+    for (int i = 0; i < sdl_display_count; i++) {
+        if (monitor->sdl3.sdl_display_id == sdl_displays[i]) 
+            return true;
+    }
+    return false;
+}
+
+// Returns converted sdl to glfw display/monitor and puts any unstored SDL monitors into GLFW state.
+//
+static _GLFWmonitor* sdl_to_glfw_display(const SDL_DisplayID sdl_display) {
     const char *sdl_display_name = SDL_GetDisplayName(sdl_display);
-    if (!_glfwSdlCheckError(sdl_display_name)) return NULL;
+    if (!_glfwSdlCheckError(sdl_display_name)) sdl_display_name = "(missing)";
 
     _GLFWmonitor* monitor = _glfwAllocMonitor(sdl_display_name,0, 0);
     monitor->sdl3.sdl_display_id = sdl_display;
-    refresh_modes(monitor);
+    refresh_current_mode(monitor);
 
     const float dpi = 96.0f; // Assume 96 DPI to guesstimate size. It does not have to be accurate (also what wayland does)
     float scale = SDL_GetDisplayContentScale(sdl_display); // Use scale to get better guess
@@ -98,10 +107,6 @@ static _GLFWmonitor* sdl_display_to_glfw_state(const SDL_DisplayID sdl_display) 
     monitor->widthMM  = (int)((monitor->currentMode.width  / scale) * 25.4f / dpi);
     monitor->heightMM = (int)((monitor->currentMode.height / scale) * 25.4f / dpi);
 
-    // This can fail, we don't care. Other platforms don't care if there's no designated "primary"
-    const SDL_DisplayID sdl_primary_display = SDL_GetPrimaryDisplay();
-    // Only requirement here is to keep the designated primary monitor in index 0.
-    _glfwInputMonitor(monitor, GLFW_CONNECTED, (sdl_primary_display == sdl_display) ? _GLFW_INSERT_FIRST : _GLFW_INSERT_LAST);
     return monitor;
 }
 
@@ -113,9 +118,31 @@ GLFWbool _glfwRefreshMonitors(void) {
     int display_count = 0;
     SDL_DisplayID* sdl_displays = SDL_GetDisplays(&display_count);
     if (!_glfwSdlCheckError(sdl_displays)) return GLFW_FALSE;
+    // Check for new monitors
     for (int i1 = 0; i1 < display_count; i1++) {
-        sdl_display_to_glfw_state(sdl_displays[i1]);
+        if (check_if_duplicate_display(sdl_displays[i1])) continue;
+        _GLFWmonitor* monitor = sdl_to_glfw_display(sdl_displays[i1]);
+        // This can fail, we don't care. Other platforms don't care if there's no designated "primary
+        // Only requirement here is to keep the designated (if any) primary monitor in index 0."
+        const SDL_DisplayID sdl_primary_display = SDL_GetPrimaryDisplay();
+        _glfwInputMonitor(monitor,
+                          GLFW_CONNECTED,
+                          (sdl_primary_display == monitor->sdl3.sdl_display_id) ? _GLFW_INSERT_FIRST : _GLFW_INSERT_LAST);
     }
+    // Refresh current monitor state
+    // In reverse because removing monitors modifies the count
+    for (int i1 = _glfw.monitorCount - 1; i1 >= 0; i1--) {
+        // Check for any possible stale monitors
+        if (check_if_display_present(_glfw.monitors[i1], sdl_displays, display_count)) {
+            refresh_modes(_glfw.monitors[i1]);
+            refresh_current_mode(_glfw.monitors[i1]);
+            continue;
+        }
+        _glfwInputMonitor(_glfw.monitors[i1],
+                        GLFW_DISCONNECTED,
+                        0);
+    }
+    assert(_glfw.monitorCount == display_count);
     SDL_free(sdl_displays);
     return GLFW_TRUE;
 }
