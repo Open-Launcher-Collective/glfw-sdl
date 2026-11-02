@@ -32,6 +32,7 @@
 
 #if defined(_GLFW_SDL3)
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -241,9 +242,9 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     set_SDL_flag(wndconfig->resizable, SDL_WINDOW_RESIZABLE, &sdl_window_flags);
     // visible handled post-window creation
     set_SDL_flag(!wndconfig->decorated, SDL_WINDOW_BORDERLESS, &sdl_window_flags); // inverted
-    set_SDL_flag(wndconfig->focused, SDL_WINDOW_INPUT_FOCUS, &sdl_window_flags);
+    // focus handled post-window creation
     // autoiconify must be handled as either watch or glfwpollevents or _glfwInputWindowFocus callback (trigger on keyboard focus)
-    set_SDL_flag(wndconfig->floating, SDL_WINDOW_ALWAYS_ON_TOP, &sdl_window_flags);
+    // floating aka always-on-top handled post-window creation
     set_SDL_flag(wndconfig->maximized, SDL_WINDOW_MAXIMIZED, &sdl_window_flags);
     // centerCursor handled post-creation via SDL_WarpMouseInWindow (requires sdl fork or at least hook for android)
     // focusOnShow must be handled as either watch or glfwpollevents
@@ -260,7 +261,6 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
         case GLFW_OPENGL_API:
         case GLFW_OPENGL_ES_API:
             // Handle ctxconfig
-            sdl_window_flags |= SDL_WINDOW_OPENGL;
             int profile = 0;
 
             if (ctxconfig->client == GLFW_OPENGL_API) {
@@ -309,6 +309,8 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
             SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, fbconfig->samples);
             SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, fbconfig->sRGB);
             SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, fbconfig->doublebuffer);
+            // This may look illegal but GLFW does not handle transparent buffer in any other case except OpenGL
+            // so this just preserves that behaviour.
             if (fbconfig->transparent) sdl_window_flags |= SDL_WINDOW_TRANSPARENT;
             if (fbconfig->auxBuffers)
             {
@@ -317,8 +319,6 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
             }
             break;
         case GLFW_NO_API:
-            sdl_window_flags |= SDL_WINDOW_VULKAN;
-            sdl_window_flags |= SDL_WINDOW_METAL;
             break;
         default:;
     }
@@ -335,7 +335,7 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
         // The docs didn't compare width and height so am not either
         GLFWvidmode mode;
         bool isBorderless = false;
-        if (!window->monitor && _glfwGetVideoModeSDL3(window->monitor, &mode)) {
+        if (window->monitor && _glfwGetVideoModeSDL3(window->monitor, &mode)) {
             isBorderless = wndconfig->softFullscreen ||
                     (mode.redBits == fbconfig->redBits &&
                     mode.greenBits == fbconfig->greenBits &&
@@ -365,6 +365,7 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
         _glfwShowWindowSDL3(window);
         if (wndconfig->focused)
             _glfwFocusWindowSDL3(window);
+        _glfwSetWindowFloatingSDL3(window, wndconfig->floating);
     }
 
     // mousePassthrough remains a PR https://github.com/libsdl-org/SDL/pull/14561
@@ -543,7 +544,7 @@ void _glfwRestoreWindowSDL3(_GLFWwindow* window)
         _glfwInputWindowIconify(window, GLFW_FALSE);
 
         if (window->monitor)
-            setFullscreenMode(window);
+            setExclusiveFullscreen(window, window->monitor);
     }
     else if (window->null.maximized)
     {
@@ -684,7 +685,7 @@ void _glfwPollEventsSDL3(void)
         // SDL will produce the events based on its backend, we just have to process them into glfw calls for the app
         // The intenal APIs you need are in input.c, they trigger the callbacks for you too, dw about them
         // processSDLEvent(event)
-        switch (event) {
+        switch (event.type) {
             // If window is not highdpi, window resized and pixel size are the same
             // If window is highdpi, resized carries logical res, pixel size carries physical pixel res
             case SDL_EVENT_WINDOW_RESIZED:

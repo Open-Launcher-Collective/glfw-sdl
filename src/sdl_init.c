@@ -116,7 +116,7 @@ GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform)
         .createWindowSurface = _glfwCreateWindowSurfaceSDL3
     };
 
-    _glfwInitMonitorsSDL3()
+    _glfwInitMonitorsSDL3();
 
     *platform = sdl3;
     return GLFW_TRUE;
@@ -267,14 +267,14 @@ static const struct
 
 int _glfwInitSDL3(void)
 {
-    memset(_glfw.null.keycodes, -1, sizeof(_glfw.null.keycodes));
-    memset(_glfw.null.scancodes, -1, sizeof(_glfw.null.scancodes));
+    memset(_glfw.sdl3.keycodes, -1, sizeof(_glfw.sdl3.keycodes));
+    memset(_glfw.sdl3.scancodes, -1, sizeof(_glfw.sdl3.scancodes));
 
     for (size_t i = 0; i <= GLFW_KEY_LAST; ++i)
         _glfw.sdl3.scancodes[i] = SDL_SCANCODE_UNKNOWN;
     // TESTME
     // Find the SDL key code -> GLFW key code mapping
-    for (int i = 0; i <= SDL_SCANCODE_COUNT; i++)
+    for (int i = 0; i < sizeof(keymap) / sizeof(keymap[0]); i++)
     {
         const int keycode = keymap[i].key;
         const SDL_Scancode scancode = keymap[i].scancode;
