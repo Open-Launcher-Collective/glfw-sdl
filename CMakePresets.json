@@ -5,7 +5,7 @@
       "name": "Build_SDL3",
       "displayName": "Build with SDL3 Support",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build",
+      "binaryDir": "${sourceDir}/build-sdl3",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "GLFW_BUILD_EXAMPLES" : "ON",
@@ -17,6 +17,20 @@
         "GLFW_BUILD_COCOA": "OFF",
         "GLFW_BUILD_X11": "OFF",
         "GLFW_BUILD_WAYLAND": "OFF"
+      }
+    },
+    {
+      "name": "Build",
+      "displayName": "Build",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GLFW_BUILD_EXAMPLES" : "ON",
+        "GLFW_BUILD_TESTS" : "ON",
+        "BUILD_SHARED_LIBS": "ON",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "GLFW_BUILD_SDL3": "ON"
       }
     }
   ]
