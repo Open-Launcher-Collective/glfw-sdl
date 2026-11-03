@@ -789,15 +789,21 @@ void _glfwUpdatePreeditCursorRectangleSDL3(_GLFWwindow* window)
 
 void _glfwResetPreeditTextSDL3(_GLFWwindow* window)
 {
+    _glfwSdlCheckError(SDL_ClearComposition(window->sdl3.sdl_window));
 }
 
 void _glfwSetIMEStatusSDL3(_GLFWwindow* window, int active)
 {
+    if (active) {
+        _glfwSdlCheckError(SDL_StartTextInput(window->sdl3.sdl_window));
+    } else {
+        _glfwSdlCheckError(SDL_StopTextInput(window->sdl3.sdl_window));
+    }
 }
 
 int _glfwGetIMEStatusSDL3(_GLFWwindow* window)
 {
-    return GLFW_FALSE;
+    return _glfwSdlCheckError(SDL_TextInputActive(window->sdl3.sdl_window));
 }
 
 const char* _glfwGetScancodeNameSDL3(int scancode)
