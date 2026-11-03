@@ -1,8 +1,10 @@
 //========================================================================
-// GLFW 3.6 - www.glfw.org
+// GLFW 3.6 SDL - www.glfw.org
 //------------------------------------------------------------------------
 // Copyright (c) 2016 Google Inc.
 // Copyright (c) 2016-2019 Camilla Löwy <elmindreda@glfw.org>
+// Copyright (c) 2026 Open Launcher Collective
+// Copyright (c) 2026 alexytomi <alexytomi101@gmail.com>
 //
 // This software is provided 'as-is', without any express or implied
 // warranty. In no event will the authors be held liable for any damages
