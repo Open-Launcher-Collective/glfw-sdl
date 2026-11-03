@@ -33,7 +33,10 @@
 #define GLFW_SDL3_MONITOR_STATE         _GLFWmonitorSDL3 sdl3;
 #define GLFW_SDL3_CURSOR_STATE          _GLFWcursorSDL3 sdl3;
 
+#define GLFW_SDL_CONTEXT_STATE          _GLFWcontextSDL3 sdl3
+
 #define GLFW_SDL_WIN_PROP_NAME "GLFW_WINDOW"
+#define SDL_SUBSYSTEMS SDL_INIT_VIDEO | SDL_INIT_GAMEPAD
 #include <SDL3/SDL.h>
 
 // SDL3-specific per-window data
@@ -68,6 +71,13 @@ typedef struct _GLFWlibrarySDL3
     // GLFW key to SDL Scancode LUT
     SDL_Scancode         scancodes[GLFW_KEY_LAST + 1];
 } _GLFWlibrarySDL3;
+
+// SDL-specific per-context data
+//
+typedef struct _GLFWcontextSDL3
+{
+    SDL_GLContext context;
+} _GLFWcontextSDL3;
 
 GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform);
 int _glfwInitSDL3(void);

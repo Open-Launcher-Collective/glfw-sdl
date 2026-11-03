@@ -211,6 +211,7 @@ typedef EGLBoolean (APIENTRY * PFN_eglInitialize)(EGLDisplay,EGLint*,EGLint*);
 typedef EGLBoolean (APIENTRY * PFN_eglTerminate)(EGLDisplay);
 typedef EGLBoolean (APIENTRY * PFN_eglBindAPI)(EGLenum);
 typedef EGLContext (APIENTRY * PFN_eglCreateContext)(EGLDisplay,EGLConfig,EGLContext,const EGLint*);
+typedef EGLContext (APIENTRY * PFN_eglGetCurrentContext)(void);
 typedef EGLBoolean (APIENTRY * PFN_eglDestroySurface)(EGLDisplay,EGLSurface);
 typedef EGLBoolean (APIENTRY * PFN_eglDestroyContext)(EGLDisplay,EGLContext);
 typedef EGLSurface (APIENTRY * PFN_eglCreateWindowSurface)(EGLDisplay,EGLConfig,EGLNativeWindowType,const EGLint*);
@@ -497,6 +498,7 @@ struct _GLFWfbconfig
 //
 struct _GLFWcontext
 {
+    // Set by _glfwRefreshContextAttribs
     int                 client;
     int                 source;
     int                 major, minor, revision;
@@ -505,11 +507,13 @@ struct _GLFWcontext
     int                 robustness;
     int                 release;
 
+    // Set by _glfwRefreshContextAttribs
     PFNGLGETSTRINGIPROC  GetStringi;
     PFNGLGETINTEGERVPROC GetIntegerv;
     PFNGLGETSTRINGPROC   GetString;
     PFNGLFLUSHPROC       Flush;
 
+    // Set at context api init (WGL, GLX, NSGL, etc)
     void (*makeCurrent)(_GLFWwindow*);
     void (*swapBuffers)(_GLFWwindow*);
     void (*swapInterval)(int);
@@ -1042,6 +1046,13 @@ _GLFWjoystick* _glfwAllocJoystick(const char* name,
                                   int hatCount);
 void _glfwFreeJoystick(_GLFWjoystick* js);
 void _glfwCenterCursorInContentArea(_GLFWwindow* window);
+
+#if defined (_GLFW_SDL3)
+GLFWbool _glfwCreateContextSDL(_GLFWwindow* window,
+                               const _GLFWctxconfig* ctxconfig,
+                               const _GLFWfbconfig* fbconfig);
+#endif
+
 
 GLFWbool _glfwInitEGL(void);
 void _glfwTerminateEGL(void);

@@ -93,7 +93,6 @@
 // TODO: Remove if not needed, see platform.h sdl_platform.h and sdl_joystick.h for removal
 #if defined(_GLFW_SDL3)
  #include "sdl_platform.h"
- #define GLFW_EXPOSE_NATIVE_SDL3
 #else
  #define GLFW_SDL3_WINDOW_STATE
  #define GLFW_SDL3_MONITOR_STATE
@@ -179,7 +178,8 @@
 #define GLFW_PLATFORM_CONTEXT_STATE \
         GLFW_WGL_CONTEXT_STATE \
         GLFW_NSGL_CONTEXT_STATE \
-        GLFW_GLX_CONTEXT_STATE
+        GLFW_GLX_CONTEXT_STATE \
+        GLFW_SDL_CONTEXT_STATE
 
 #define GLFW_PLATFORM_LIBRARY_CONTEXT_STATE \
         GLFW_WGL_LIBRARY_CONTEXT_STATE \

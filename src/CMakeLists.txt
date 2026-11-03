@@ -68,7 +68,8 @@ if (GLFW_BUILD_SDL3)
     target_compile_definitions(glfw PRIVATE _GLFW_SDL3)
     target_sources(glfw PRIVATE sdl_platform.h sdl_init.c
                                 sdl_monitor.c sdl_window.c
-                                sdl_joystick.h sdl_joystick.c)
+                                sdl_joystick.h sdl_joystick.c
+                                sdl_context.c)
 endif()
 
 if (GLFW_BUILD_WAYLAND)

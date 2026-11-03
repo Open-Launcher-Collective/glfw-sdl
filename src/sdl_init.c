@@ -110,6 +110,7 @@ GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform)
         .waitEvents = _glfwWaitEventsSDL3,
         .waitEventsTimeout = _glfwWaitEventsTimeoutSDL3,
         .postEmptyEvent = _glfwPostEmptyEventSDL3,
+        //// Used by _glfwInitEGL(), which we don't use because SDL does it for us.
         // .getEGLPlatform = _glfwGetEGLPlatformSDL3,
         // .getEGLNativeDisplay = _glfwGetEGLNativeDisplaySDL3,
         // .getEGLNativeWindow = _glfwGetEGLNativeWindowSDL3,
@@ -117,8 +118,6 @@ GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform)
         .getPhysicalDevicePresentationSupport = _glfwGetPhysicalDevicePresentationSupportSDL3,
         .createWindowSurface = _glfwCreateWindowSurfaceSDL3
     };
-
-    _glfwInitMonitorsSDL3();
 
     *platform = sdl3;
     return GLFW_TRUE;
@@ -288,12 +287,16 @@ int _glfwInitSDL3(void)
         _glfw.sdl3.scancodes[keycode] = scancode;
     }
 
-    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
+    SDL_Init(SDL_SUBSYSTEMS);
+
+    _glfwInitMonitorsSDL3();
 
     return GLFW_TRUE;
 }
 
 void _glfwTerminateSDL3(void)
 {
+    SDL_QuitSubSystem(SDL_SUBSYSTEMS);
+    SDL_Quit();
 }
 
