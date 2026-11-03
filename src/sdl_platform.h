@@ -158,6 +158,11 @@ void _glfwGetRequiredInstanceExtensionsSDL3(char** extensions);
 GLFWbool _glfwGetPhysicalDevicePresentationSupportSDL3(VkInstance instance, VkPhysicalDevice device, uint32_t queuefamily);
 VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance, _GLFWwindow* window, const VkAllocationCallbacks* allocator, VkSurfaceKHR* surface);
 
-bool _glfwSdlCheckError(bool succeeded);
-const char* _glfwSdlCheckStringError(const char* value);
+#define _glfwSdlCheckError(expr) \
+    _glfwSdlCheckErrorTraced((expr), #expr, __func__)
+
+#define _glfwSdlCheckStringError(expr) \
+    _glfwSdlCheckStringErrorTraced((expr), #expr, __func__)
+bool _glfwSdlCheckErrorTraced(const bool succeeded, const char* expr_str, const char* func);
+const char* _glfwSdlCheckStringErrorTraced(const char* value, const char* expr_str, const char* func);
 

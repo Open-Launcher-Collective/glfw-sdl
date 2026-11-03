@@ -111,24 +111,25 @@ static void disableFullscreen(_GLFWwindow* window)
 // Feel free to spam this everywhere, x11_init has a case where it sets error even on
 // overall success. We will be taking that one single case and expanding it into how SDL
 // handles SDL_GetError(), it may return an error even if overall success.
-bool _glfwSdlCheckError(bool succeeded)
+bool _glfwSdlCheckErrorTraced(const bool succeeded, const char* expr_str, const char* func)
 {
     const char* error = SDL_GetError();
     if (error && *error)
-        _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: %s", error);
+        _glfwInputError(GLFW_PLATFORM_ERROR, "glfw-sdl platform error at function %s %s: %s", func, expr_str, error);
     SDL_ClearError();
     return succeeded;
 }
 
-const char* _glfwSdlCheckStringError(const char* value)
+const char* _glfwSdlCheckStringErrorTraced(const char* value,
+                                           const char* expr_str,
+                                           const char* func)
 {
-    if (!value || !*value)
-    {
+    if (!value || !*value) {
         const char* error = SDL_GetError();
         if (error && *error)
-            _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: %s", error);
+            _glfwInputError(GLFW_PLATFORM_ERROR,
+                            "glfw-sdl platform error at function %s running %s: %s", func, expr_str, error);
     }
-
     return value;
 }
 
@@ -373,7 +374,9 @@ void _glfwSetWindowTitleSDL3(_GLFWwindow* window, const char* title)
 
 void _glfwSetWindowIconSDL3(_GLFWwindow* window, int count, const GLFWimage* images)
 {
-    _glfwSdlCheckError(SDL_SetWindowIcon(window->sdl3.sdl_window, glfwImageToSDLSurface(images, SDL_PIXELFORMAT_RGBA32)));
+    SDL_Surface* icon = glfwImageToSDLSurface(images, SDL_PIXELFORMAT_RGBA32);
+    _glfwSdlCheckError(SDL_SetWindowIcon(window->sdl3.sdl_window, icon));
+    SDL_free(icon);
 }
 
 void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
@@ -533,7 +536,7 @@ void _glfwSetWindowMousePassthroughSDL3(_GLFWwindow* window, GLFWbool enabled)
 float _glfwGetWindowOpacitySDL3(_GLFWwindow* window)
 {
     float result = SDL_GetWindowOpacity(window->sdl3.sdl_window);
-    _glfwSdlCheckError(result);
+    _glfwSdlCheckError(result == -1.0f);
     return result;
 }
 
@@ -569,8 +572,7 @@ void _glfwFocusWindowSDL3(_GLFWwindow* window)
 {
     _glfwSdlCheckError(SDL_SetWindowFocusable(window->sdl3.sdl_window, true));
     _glfwInputWindowFocus(window,
-        _glfwSdlCheckError(
-            _glfwSdlCheckError(SDL_RaiseWindow(window->sdl3.sdl_window))));
+            _glfwSdlCheckError(SDL_RaiseWindow(window->sdl3.sdl_window)));
 }
 
 GLFWbool _glfwWindowFocusedSDL3(_GLFWwindow* window)
@@ -640,7 +642,8 @@ void _glfwWaitEventsTimeoutSDL3(double timeout)
 
 void _glfwPostEmptyEventSDL3(void)
 {
-    SDL_Event event;
+    SDL_Event event = { 0 };
+    event.type = SDL_EVENT_USER;
     _glfwSdlCheckError(SDL_PushEvent(&event)); // Note: This is subject to event filter, don't set it! Maybe swap to SDL_PeekEvent.
 }
 
