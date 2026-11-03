@@ -793,6 +793,11 @@ static void candidate_callback(GLFWwindow* window, int candidates_count,
     }
 }
 
+static void error_callback(int error, const char* description)
+{
+    fprintf(stderr, "Error: %s\n", description);
+}
+
 int main(int argc, char** argv)
 {
     GLFWwindow* window;
@@ -825,6 +830,7 @@ int main(int argc, char** argv)
 
     if (!glfwInit())
         exit(EXIT_FAILURE);
+    glfwSetErrorCallback(error_callback);
 
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
     glfwWindowHint(GLFW_WIN32_KEYBOARD_MENU, GLFW_TRUE);
