@@ -146,7 +146,7 @@ GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
     // We need the context. We can't grab it at creation.
     const PFN_eglGetCurrentContext p_eglGetCurrentContext =
         (PFN_eglGetCurrentContext) SDL_EGL_GetProcAddress("eglGetCurrentContext");
-    window->context.egl.handle = p_eglGetCurrentContext;
+    window->context.egl.handle = p_eglGetCurrentContext();
     // window->context.egl.client = egl dylib handle. We don't need this, it's used only by egl_context.c
 
     return GLFW_TRUE;

@@ -135,6 +135,7 @@ bool _glfwSdlCheckError(bool succeeded)
     const char* error = SDL_GetError();
     if (error && *error)
         _glfwInputError(GLFW_PLATFORM_ERROR, "SDL: %s", error);
+    SDL_ClearError();
     return succeeded;
 }
 
@@ -473,113 +474,61 @@ void _glfwGetWindowFrameSizeSDL3(_GLFWwindow* window,
                                  int* left, int* top,
                                  int* right, int* bottom)
 {
-    if (window->null.decorated && !window->monitor)
-    {
-        if (left)
-            *left = 1;
-        if (top)
-            *top = 10;
-        if (right)
-            *right = 1;
-        if (bottom)
-            *bottom = 1;
-    }
-    else
-    {
-        if (left)
-            *left = 0;
-        if (top)
-            *top = 0;
-        if (right)
-            *right = 0;
-        if (bottom)
-            *bottom = 0;
-    }
+    SDL_GetWindowBordersSize(window->sdl3.sdl_window, top, left, bottom, right);
 }
 
 void _glfwGetWindowContentScaleSDL3(_GLFWwindow* window, float* xscale, float* yscale)
 {
-    if (xscale)
-        *xscale = 1.f;
-    if (yscale)
-        *yscale = 1.f;
+    float scale = SDL_GetWindowDisplayScale(window->sdl3.sdl_window);
+    if (scale) {
+        *xscale = scale;
+        *yscale = scale;
+    }
 }
 
 void _glfwIconifyWindowSDL3(_GLFWwindow* window)
 {
-    if (_glfw.null.focusedWindow == window)
-    {
-        _glfw.null.focusedWindow = NULL;
-        _glfwInputWindowFocus(window, GLFW_FALSE);
-    }
-
-    if (!window->null.iconified)
-    {
-        window->null.iconified = GLFW_TRUE;
-        _glfwInputWindowIconify(window, GLFW_TRUE);
-
-        if (window->monitor)
-            disableFullscreen(window);
-    }
+    SDL_MinimizeWindow(window->sdl3.sdl_window);
 }
 
 void _glfwRestoreWindowSDL3(_GLFWwindow* window)
 {
-    if (window->null.iconified)
-    {
-        window->null.iconified = GLFW_FALSE;
-        _glfwInputWindowIconify(window, GLFW_FALSE);
-
-        if (window->monitor)
-            setExclusiveFullscreen(window, window->monitor);
-    }
-    else if (window->null.maximized)
-    {
-        window->null.maximized = GLFW_FALSE;
-        _glfwInputWindowMaximize(window, GLFW_FALSE);
-    }
+    SDL_RestoreWindow(window->sdl3.sdl_window);
 }
 
 void _glfwMaximizeWindowSDL3(_GLFWwindow* window)
 {
-    if (!window->null.maximized)
-    {
-        window->null.maximized = GLFW_TRUE;
-        _glfwInputWindowMaximize(window, GLFW_TRUE);
-    }
+    SDL_MaximizeWindow(window->sdl3.sdl_window);
 }
 
 GLFWbool _glfwWindowMaximizedSDL3(_GLFWwindow* window)
 {
-    return window->null.maximized;
+    return window_has_flags(window, SDL_WINDOW_MAXIMIZED);
 }
 
 GLFWbool _glfwWindowHoveredSDL3(_GLFWwindow* window)
 {
-    return _glfw.null.xcursor >= window->null.xpos &&
-           _glfw.null.ycursor >= window->null.ypos &&
-           _glfw.null.xcursor <= window->null.xpos + window->null.width - 1 &&
-           _glfw.null.ycursor <= window->null.ypos + window->null.height - 1;
+    return window_has_flags(window, SDL_WINDOW_MOUSE_FOCUS);
 }
 
 GLFWbool _glfwFramebufferTransparentSDL3(_GLFWwindow* window)
 {
-    return window->null.transparent;
+    return window_has_flags(window, SDL_WINDOW_TRANSPARENT);
 }
 
 void _glfwSetWindowResizableSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
-    window->null.resizable = enabled;
+    SDL_SetWindowResizable(window->sdl3.sdl_window, enabled);
 }
 
 void _glfwSetWindowDecoratedSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
-    window->null.decorated = enabled;
+    SDL_SetWindowBordered(window->sdl3.sdl_window, enabled);
 }
 
 void _glfwSetWindowFloatingSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
-    window->null.floating = enabled;
+    SDL_SetWindowAlwaysOnTop(window->sdl3.sdl_window, enabled);
 }
 
 void _glfwSetWindowMousePassthroughSDL3(_GLFWwindow* window, GLFWbool enabled)
@@ -590,22 +539,22 @@ void _glfwSetWindowMousePassthroughSDL3(_GLFWwindow* window, GLFWbool enabled)
 
 float _glfwGetWindowOpacitySDL3(_GLFWwindow* window)
 {
-    return window->null.opacity;
+    return SDL_GetWindowOpacity(window->sdl3.sdl_window);
 }
 
 void _glfwSetWindowOpacitySDL3(_GLFWwindow* window, float opacity)
 {
-    window->null.opacity = opacity;
+    SDL_SetWindowOpacity(window->sdl3.sdl_window, opacity);
 }
 
-// SDL has no "raw" API
 void _glfwSetRawMouseMotionSDL3(_GLFWwindow *window, GLFWbool enabled)
 {
+    SDL_SetWindowRelativeMouseMode(window->sdl3.sdl_window, enabled);
 }
 
 GLFWbool _glfwRawMouseMotionSupportedSDL3(void)
 {
-    return GLFW_FALSE;
+    return GLFW_TRUE; // SDL has a bunch of fallbacks, handle broken things upstream.
 }
 
 void _glfwShowWindowSDL3(_GLFWwindow* window)
@@ -615,31 +564,15 @@ void _glfwShowWindowSDL3(_GLFWwindow* window)
 
 void _glfwRequestWindowAttentionSDL3(_GLFWwindow* window)
 {
+    SDL_FlashWindow(window->sdl3.sdl_window, SDL_FLASH_UNTIL_FOCUSED);
 }
 
-void _glfwHideWindowSDL3(_GLFWwindow* window)
-{
-    if (_glfw.null.focusedWindow == window)
-    {
-        _glfw.null.focusedWindow = NULL;
-        _glfwInputWindowFocus(window, GLFW_FALSE);
-    }
-
-    window->null.visible = GLFW_FALSE;
+void _glfwHideWindowSDL3(_GLFWwindow* window) {
+    SDL_HideWindow(window->sdl3.sdl_window);
 }
-
 void _glfwFocusWindowSDL3(_GLFWwindow* window)
 {
-    const SDL_WindowFlags flags = SDL_GetWindowFlags(window->sdl3.sdl_window);
-
-    if (flags & SDL_WINDOW_INPUT_FOCUS)
-        return;
-
-    if (!(flags & SDL_WINDOW_HIDDEN))
-        return;
-
     SDL_SetWindowFocusable(window->sdl3.sdl_window, true);
-
     _glfwInputWindowFocus(window,
         _glfwSdlCheckError(
             SDL_RaiseWindow(window->sdl3.sdl_window)));
@@ -851,6 +784,13 @@ const char* _glfwGetClipboardStringSDL3(void)
 
 void _glfwUpdatePreeditCursorRectangleSDL3(_GLFWwindow* window)
 {
+    SDL_Rect area;
+    area.h = window->preedit.cursorHeight;
+    area.w = window->preedit.cursorWidth;
+    area.x = window->preedit.cursorPosX;
+    area.y = window->preedit.cursorPosY;
+
+    SDL_SetTextInputArea(window->sdl3.sdl_window, &area, 0);
 }
 
 void _glfwResetPreeditTextSDL3(_GLFWwindow* window)
