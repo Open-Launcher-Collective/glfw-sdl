@@ -45,9 +45,10 @@ static _GLFWwindow* sdl_to_glfw_window(SDL_Window *sdl_window) {
     if (sdl_window) {
         Uint32 props = SDL_GetWindowProperties(sdl_window);
         _glfwSdlCheckError(props);
-        result = SDL_GetPointerProperty(
-            props,
-            GLFW_SDL_WIN_PROP_NAME, NULL);
+        if (props) {
+            result = SDL_GetPointerProperty(props, GLFW_SDL_WIN_PROP_NAME, NULL);
+            _glfwSdlCheckError(result);
+        }
     }
     return result;
 }
@@ -60,35 +61,6 @@ static SDL_DisplayMode * sdl_to_glfw_displaymode(_GLFWwindow *window, const GLFW
 static bool window_has_flags(_GLFWwindow* window, Uint64 has_flags) {
     const SDL_WindowFlags window_flags = SDL_GetWindowFlags(window->sdl3.sdl_window);
     return (window_flags & has_flags) != 0;
-}
-
-static void applySizeLimits(_GLFWwindow* window, int* width, int* height)
-{
-    if (window->numer != GLFW_DONT_CARE && window->denom != GLFW_DONT_CARE)
-    {
-        const float ratio = (float) window->numer / (float) window->denom;
-        *height = (int) (*width / ratio);
-    }
-
-    if (window->minwidth != GLFW_DONT_CARE)
-        *width = _glfw_max(*width, window->minwidth);
-    else if (window->maxwidth != GLFW_DONT_CARE)
-        *width = _glfw_min(*width, window->maxwidth);
-
-    if (window->minheight != GLFW_DONT_CARE)
-        *height = _glfw_min(*height, window->minheight);
-    else if (window->maxheight != GLFW_DONT_CARE)
-        *height = _glfw_max(*height, window->maxheight);
-}
-
-static void fitToMonitor(_GLFWwindow* window)
-{
-    GLFWvidmode mode;
-    int xpos, ypos;
-    _glfwGetVideoModeSDL3(window->monitor, &mode);
-    _glfwGetMonitorPosSDL3(window->monitor, &xpos, &ypos);
-    window->null.width = mode.width;
-    window->null.height = mode.height;
 }
 
 // Make the specified window and its video mode active on specified monitor or current monitor window if monitor == NULL
@@ -105,6 +77,8 @@ static void setExclusiveFullscreen(_GLFWwindow* window, _GLFWmonitor *target_mon
     }
     else
         sdl_mode = sdl_to_glfw_displaymode(window, best);
+    // NOTE: If sdl_mode is still NULL aka we can't find it, this turns into borderless
+    // so this function is actually just a hint to turn fullscreen.
     _glfwSdlCheckError(
         SDL_SetWindowFullscreenMode(window->sdl3.sdl_window, sdl_mode));
     _glfwInputMonitorWindow(target_monitor, window);
@@ -174,12 +148,23 @@ SDL_Surface* glfwImageToSDLSurface(const GLFWimage* image, SDL_PixelFormat forma
     _glfwSdlCheckError(result);
     return result;
 }
-static bool SDLCALL cursor_event_watch(void *userdata, SDL_Event *e)
+
+static _GLFWwindow * sdl_event_to_glfw_window(SDL_Event *event) {
+    _GLFWwindow *glfw_window = NULL;
+    if (event->type >= SDL_EVENT_WINDOW_FIRST && event->type <= SDL_EVENT_WINDOW_LAST) {
+        SDL_Window *sdl_window = SDL_GetWindowFromID(event->window.windowID);
+        if (_glfwSdlCheckError(sdl_window))
+            glfw_window = sdl_to_glfw_window(sdl_window);
+    }
+    return glfw_window;
+}
+
+static bool SDLCALL cursor_event_watch(void *userdata, SDL_Event* event)
 {
-    if (e->type == SDL_EVENT_WINDOW_MOUSE_ENTER) {
-        const _GLFWwindow *GLFWwindow = userdata;
-        if (e->window.windowID && e->window.windowID == SDL_GetWindowID(GLFWwindow->sdl3.sdl_window))
-            _glfwSdlCheckError(SDL_SetCursor(GLFWwindow->cursor->sdl3.sdl3_cursor));
+    if (event->type == SDL_EVENT_WINDOW_MOUSE_ENTER) {
+        _GLFWwindow *glfw_window = sdl_event_to_glfw_window(event);
+        if (glfw_window)
+            _glfwSdlCheckError(SDL_SetCursor(glfw_window->cursor->sdl3.sdl3_cursor));
     }
 
     return true; // dont consume the event, just watch
@@ -196,7 +181,7 @@ static void set_SDL_flag(bool enabled, Uint64 sdl_flag_to_add, _GLFWwindow* wind
 // Used to determine whether window is hidpi. Hints aren't reliable.
 static bool window_has_hidpi(_GLFWwindow *w)
 {
-    int lw, lh, pw, ph;
+    int lw = 0, lh = 0, pw = 0, ph = 0;
     _glfwSdlCheckError(SDL_GetWindowSize(w->sdl3.sdl_window, &lw, &lh));
     _glfwSdlCheckError(SDL_GetWindowSizeInPixels(w->sdl3.sdl_window, &pw, &ph));
     return (lw != pw) || (lh != ph);
@@ -224,7 +209,7 @@ static void post_window_creation(_GLFWwindow *window) {
             // if borderless fullscreen (priority)
             if (isBorderless) {
                 // This sets what monitor it goes in. Name isn't very intuitive, read its docs.
-                SDL_SetWindowPosition(window->sdl3.sdl_window, window->sdl3.glfw_wndconfig->xpos, window->sdl3.glfw_wndconfig->ypos);
+                _glfwSdlCheckError(SDL_SetWindowPosition(window->sdl3.sdl_window, window->sdl3.glfw_wndconfig->xpos, window->sdl3.glfw_wndconfig->ypos));
             }
             // if exclusive fullscreen
             else
@@ -363,7 +348,7 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     }
 
     // Save the GLFWWindow for use elsewhere
-    SDL_SetPointerProperty(SDL_GetWindowProperties(window->sdl3.sdl_window), GLFW_SDL_WIN_PROP_NAME, window);
+    _glfwSdlCheckError(SDL_SetPointerProperty(SDL_GetWindowProperties(window->sdl3.sdl_window), GLFW_SDL_WIN_PROP_NAME, window));
 
     post_window_creation(window);
 
@@ -383,12 +368,12 @@ void _glfwDestroyWindowSDL3(_GLFWwindow* window)
 
 void _glfwSetWindowTitleSDL3(_GLFWwindow* window, const char* title)
 {
-    SDL_SetWindowTitle(window->sdl3.sdl_window, title);
+    _glfwSdlCheckError(SDL_SetWindowTitle(window->sdl3.sdl_window, title));
 }
 
 void _glfwSetWindowIconSDL3(_GLFWwindow* window, int count, const GLFWimage* images)
 {
-    SDL_SetWindowIcon(window->sdl3.sdl_window, glfwImageToSDLSurface(images, SDL_PIXELFORMAT_RGBA32));
+    _glfwSdlCheckError(SDL_SetWindowIcon(window->sdl3.sdl_window, glfwImageToSDLSurface(images, SDL_PIXELFORMAT_RGBA32)));
 }
 
 void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
@@ -440,53 +425,54 @@ void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
 
 void _glfwGetWindowPosSDL3(_GLFWwindow* window, int* xpos, int* ypos)
 {
-    SDL_GetWindowPosition(window->sdl3.sdl_window, xpos, ypos);
+    _glfwSdlCheckError(SDL_GetWindowPosition(window->sdl3.sdl_window, xpos, ypos));
 }
 
 void _glfwSetWindowPosSDL3(_GLFWwindow* window, int xpos, int ypos)
 {
-    SDL_SetWindowPosition(window->sdl3.sdl_window, xpos, ypos);
+    _glfwSdlCheckError(SDL_SetWindowPosition(window->sdl3.sdl_window, xpos, ypos));
 }
 
 void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height)
 {
-    SDL_GetWindowSize(window->sdl3.sdl_window, width, height);
+    _glfwSdlCheckError(SDL_GetWindowSize(window->sdl3.sdl_window, width, height));
 }
 
 void _glfwSetWindowSizeSDL3(_GLFWwindow* window, int width, int height)
 {
-    SDL_SetWindowSize(window->sdl3.sdl_window, width, height);
+    _glfwSdlCheckError(SDL_SetWindowSize(window->sdl3.sdl_window, width, height));
 }
 
 void _glfwSetWindowSizeLimitsSDL3(_GLFWwindow* window,
                                   int minwidth, int minheight,
                                   int maxwidth, int maxheight)
 {
-    SDL_SetWindowMinimumSize(window->sdl3.sdl_window, minwidth, minheight);
-    SDL_SetWindowMaximumSize(window->sdl3.sdl_window, maxwidth, maxheight);
+    _glfwSdlCheckError(SDL_SetWindowMinimumSize(window->sdl3.sdl_window, minwidth, minheight));
+    _glfwSdlCheckError(SDL_SetWindowMaximumSize(window->sdl3.sdl_window, maxwidth, maxheight));
 }
 
 void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int n, int d)
 {
 
-    SDL_SetWindowAspectRatio(window->sdl3.sdl_window, (float) n/d, (float) n/d);
+    _glfwSdlCheckError(SDL_SetWindowAspectRatio(window->sdl3.sdl_window, (float) n/d, (float) n/d));
 }
 
 void _glfwGetFramebufferSizeSDL3(_GLFWwindow* window, int* width, int* height)
 {
-    SDL_GetWindowSizeInPixels(window->sdl3.sdl_window, width, height);
+    _glfwSdlCheckError(SDL_GetWindowSizeInPixels(window->sdl3.sdl_window, width, height));
 }
 
 void _glfwGetWindowFrameSizeSDL3(_GLFWwindow* window,
                                  int* left, int* top,
                                  int* right, int* bottom)
 {
-    SDL_GetWindowBordersSize(window->sdl3.sdl_window, top, left, bottom, right);
+    _glfwSdlCheckError(SDL_GetWindowBordersSize(window->sdl3.sdl_window, top, left, bottom, right));
 }
 
 void _glfwGetWindowContentScaleSDL3(_GLFWwindow* window, float* xscale, float* yscale)
 {
     float scale = SDL_GetWindowDisplayScale(window->sdl3.sdl_window);
+    _glfwSdlCheckError(scale <= 0);
     if (scale) {
         *xscale = scale;
         *yscale = scale;
@@ -495,17 +481,17 @@ void _glfwGetWindowContentScaleSDL3(_GLFWwindow* window, float* xscale, float* y
 
 void _glfwIconifyWindowSDL3(_GLFWwindow* window)
 {
-    SDL_MinimizeWindow(window->sdl3.sdl_window);
+    _glfwSdlCheckError(SDL_MinimizeWindow(window->sdl3.sdl_window));
 }
 
 void _glfwRestoreWindowSDL3(_GLFWwindow* window)
 {
-    SDL_RestoreWindow(window->sdl3.sdl_window);
+    _glfwSdlCheckError(SDL_RestoreWindow(window->sdl3.sdl_window));
 }
 
 void _glfwMaximizeWindowSDL3(_GLFWwindow* window)
 {
-    SDL_MaximizeWindow(window->sdl3.sdl_window);
+    _glfwSdlCheckError(SDL_MaximizeWindow(window->sdl3.sdl_window));
 }
 
 GLFWbool _glfwWindowMaximizedSDL3(_GLFWwindow* window)
@@ -525,17 +511,17 @@ GLFWbool _glfwFramebufferTransparentSDL3(_GLFWwindow* window)
 
 void _glfwSetWindowResizableSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
-    SDL_SetWindowResizable(window->sdl3.sdl_window, enabled);
+    _glfwSdlCheckError(SDL_SetWindowResizable(window->sdl3.sdl_window, enabled));
 }
 
 void _glfwSetWindowDecoratedSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
-    SDL_SetWindowBordered(window->sdl3.sdl_window, enabled);
+    _glfwSdlCheckError(SDL_SetWindowBordered(window->sdl3.sdl_window, enabled));
 }
 
 void _glfwSetWindowFloatingSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
-    SDL_SetWindowAlwaysOnTop(window->sdl3.sdl_window, enabled);
+    _glfwSdlCheckError(SDL_SetWindowAlwaysOnTop(window->sdl3.sdl_window, enabled));
 }
 
 void _glfwSetWindowMousePassthroughSDL3(_GLFWwindow* window, GLFWbool enabled)
@@ -546,17 +532,19 @@ void _glfwSetWindowMousePassthroughSDL3(_GLFWwindow* window, GLFWbool enabled)
 
 float _glfwGetWindowOpacitySDL3(_GLFWwindow* window)
 {
-    return SDL_GetWindowOpacity(window->sdl3.sdl_window);
+    float result = SDL_GetWindowOpacity(window->sdl3.sdl_window);
+    _glfwSdlCheckError(result);
+    return result;
 }
 
 void _glfwSetWindowOpacitySDL3(_GLFWwindow* window, float opacity)
 {
-    SDL_SetWindowOpacity(window->sdl3.sdl_window, opacity);
+    _glfwSdlCheckError(SDL_SetWindowOpacity(window->sdl3.sdl_window, opacity));
 }
 
 void _glfwSetRawMouseMotionSDL3(_GLFWwindow *window, GLFWbool enabled)
 {
-    SDL_SetWindowRelativeMouseMode(window->sdl3.sdl_window, enabled);
+    _glfwSdlCheckError(SDL_SetWindowRelativeMouseMode(window->sdl3.sdl_window, enabled));
 }
 
 GLFWbool _glfwRawMouseMotionSupportedSDL3(void)
@@ -566,23 +554,23 @@ GLFWbool _glfwRawMouseMotionSupportedSDL3(void)
 
 void _glfwShowWindowSDL3(_GLFWwindow* window)
 {
-    SDL_ShowWindow(window->sdl3.sdl_window);
+    _glfwSdlCheckError(SDL_ShowWindow(window->sdl3.sdl_window));
 }
 
 void _glfwRequestWindowAttentionSDL3(_GLFWwindow* window)
 {
-    SDL_FlashWindow(window->sdl3.sdl_window, SDL_FLASH_UNTIL_FOCUSED);
+    _glfwSdlCheckError(SDL_FlashWindow(window->sdl3.sdl_window, SDL_FLASH_UNTIL_FOCUSED));
 }
 
 void _glfwHideWindowSDL3(_GLFWwindow* window) {
-    SDL_HideWindow(window->sdl3.sdl_window);
+    _glfwSdlCheckError(SDL_HideWindow(window->sdl3.sdl_window));
 }
 void _glfwFocusWindowSDL3(_GLFWwindow* window)
 {
-    SDL_SetWindowFocusable(window->sdl3.sdl_window, true);
+    _glfwSdlCheckError(SDL_SetWindowFocusable(window->sdl3.sdl_window, true));
     _glfwInputWindowFocus(window,
         _glfwSdlCheckError(
-            SDL_RaiseWindow(window->sdl3.sdl_window)));
+            _glfwSdlCheckError(SDL_RaiseWindow(window->sdl3.sdl_window))));
 }
 
 GLFWbool _glfwWindowFocusedSDL3(_GLFWwindow* window)
@@ -606,11 +594,7 @@ void _glfwPollEventsSDL3(void)
 
     while (SDL_PollEvent(&event))
     {
-        _GLFWwindow *glfw_window = NULL;
-        if (event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST) {
-            SDL_Window *sdl_window = SDL_GetWindowFromID(event.window.windowID);
-            glfw_window = sdl_to_glfw_window(sdl_window);
-        }
+        _GLFWwindow *glfw_window = sdl_event_to_glfw_window(&event);
         // TODO: Implement all of the events...
         // SDL will produce the events based on its backend, we just have to process them into glfw calls for the app
         // The intenal APIs you need are in input.c, they trigger the callbacks for you too, dw about them
@@ -657,7 +641,7 @@ void _glfwWaitEventsTimeoutSDL3(double timeout)
 void _glfwPostEmptyEventSDL3(void)
 {
     SDL_Event event;
-    SDL_PushEvent(&event); // Note: This is subject to event filter, don't set it! Maybe swap to SDL_PeekEvent.
+    _glfwSdlCheckError(SDL_PushEvent(&event)); // Note: This is subject to event filter, don't set it! Maybe swap to SDL_PeekEvent.
 }
 
 void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos)
@@ -797,7 +781,7 @@ void _glfwUpdatePreeditCursorRectangleSDL3(_GLFWwindow* window)
     area.x = window->preedit.cursorPosX;
     area.y = window->preedit.cursorPosY;
 
-    SDL_SetTextInputArea(window->sdl3.sdl_window, &area, 0);
+    _glfwSdlCheckError(SDL_SetTextInputArea(window->sdl3.sdl_window, &area, 0));
 }
 
 void _glfwResetPreeditTextSDL3(_GLFWwindow* window)
