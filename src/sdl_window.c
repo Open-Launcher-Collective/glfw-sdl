@@ -177,9 +177,11 @@ static bool SDLCALL cursor_event_watch(void *userdata, SDL_Event *e)
     return true; // dont consume the event, just watch
 }
 
-void set_SDL_flag(bool enabled, Uint64 sdl_flag_to_add, Uint64* sdl_window_flags) {
+static void set_SDL_flag(bool enabled, Uint64 sdl_flag_to_add, _GLFWwindow* window) {
     if (enabled) {
-        *sdl_window_flags |= sdl_flag_to_add;
+        window->sdl3.sdl_window_flags |= sdl_flag_to_add;
+    } else {
+        window->sdl3.sdl_window_flags &= ~sdl_flag_to_add;
     }
 }
 
@@ -192,10 +194,57 @@ static bool window_has_hidpi(_GLFWwindow *w)
     return (lw != pw) || (lh != ph);
 }
 
+// Setup after window creation. Needed because we defer actual creation.
+//
+static void post_window_creation(_GLFWwindow *window) {
+    // Handle wndconfig (2/2)
+    if (window->sdl3.glfw_wndconfig->visible)
+    {
+        // This is the verbatim method to do borderless windows as said in the docs, very cursed
+        // The docs didn't compare width and height so am not either
+        GLFWvidmode mode;
+        bool isBorderless = false;
+        if (window->monitor && _glfwGetVideoModeSDL3(window->monitor, &mode)) {
+            isBorderless = window->sdl3.glfw_wndconfig->softFullscreen ||
+                           (mode.redBits == window->videoMode.redBits &&
+                            mode.greenBits == window->videoMode.greenBits &&
+                            mode.blueBits == window->videoMode.blueBits &&
+                            mode.refreshRate == _glfw.hints.refreshRate);
+        }
+        // if fullscreen
+        if (window->monitor) {
+            // if borderless fullscreen (priority)
+            if (isBorderless) {
+                // This sets what monitor it goes in. Name isn't very intuitive, read its docs.
+                SDL_SetWindowPosition(window->sdl3.sdl_window, window->sdl3.glfw_wndconfig->xpos, window->sdl3.glfw_wndconfig->ypos);
+            }
+            // if exclusive fullscreen
+            else
+            {
+                setExclusiveFullscreen(window, window->monitor);
+                enableFullscreen(window);
+
+                if (window->sdl3.glfw_wndconfig->centerCursor)
+                    _glfwCenterCursorInContentArea(window);
+            }
+
+            // nothing to do for windowed
+
+        }
+
+        _glfwShowWindowSDL3(window);
+        if (window->sdl3.glfw_wndconfig->focused)
+            _glfwFocusWindowSDL3(window);
+        _glfwSetWindowFloatingSDL3(window, window->sdl3.glfw_wndconfig->floating);
+    }
+
+    // mousePassthrough remains a PR https://github.com/libsdl-org/SDL/pull/14561
+    if (window->sdl3.glfw_wndconfig->mousePassthrough)
+        _glfwSetWindowMousePassthroughSDL3(window, GLFW_TRUE);
+}
 //////////////////////////////////////////////////////////////////////////
 //////                       GLFW platform API                      //////
 //////////////////////////////////////////////////////////////////////////
-
 
 GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                                const _GLFWwndconfig* wndconfig,
@@ -220,55 +269,65 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
         All have location manipulation post-window creation, which is the one conflict
     */
 
-    Uint64 sdl_window_flags = SDL_UINT64_C(0x0000000000000000);
+    window->sdl3.sdl_window_flags = SDL_UINT64_C(0x0000000000000000);
 
     // TESTME: Start with hidden, might possibly be weird on some platforms. Probably not, SDL3 bug if it is.
     // This is done so we can request exclusive fullscreen after window creation
-    sdl_window_flags |= SDL_WINDOW_HIDDEN;
+    set_SDL_flag(true, SDL_WINDOW_HIDDEN, window);
     // If monitor is not NULL, fullscreen. Whether exclusive or borderless is post-window creation
-    if (window->monitor)
-        sdl_window_flags |= SDL_WINDOW_FULLSCREEN;
+    set_SDL_flag(window->monitor, SDL_WINDOW_FULLSCREEN, window);
 
     // Handle fbconfig (1/2) the rest is in _glfwCreateContextSDL
     // This may look illegal but GLFW does not handle transparent buffer in any other case except OpenGL
     // so this just preserves that behaviour.
 
-    if (ctxconfig->client == GLFW_OPENGL_ES_API && fbconfig->transparent)
-        sdl_window_flags |= SDL_WINDOW_TRANSPARENT;
+    set_SDL_flag(
+        ctxconfig->client == GLFW_OPENGL_ES_API && fbconfig->transparent,
+        SDL_WINDOW_TRANSPARENT,
+        window);
 
     // Handle wndconfig (1/2)
-    set_SDL_flag(wndconfig->resizable, SDL_WINDOW_RESIZABLE, &sdl_window_flags);
+    set_SDL_flag(wndconfig->resizable, SDL_WINDOW_RESIZABLE, window);
     // visible handled post-window creation
-    set_SDL_flag(!wndconfig->decorated, SDL_WINDOW_BORDERLESS, &sdl_window_flags); // inverted
+    set_SDL_flag(!wndconfig->decorated, SDL_WINDOW_BORDERLESS, window); // inverted
     // focus handled post-window creation
     // autoiconify must be handled as either watch or glfwpollevents or _glfwInputWindowFocus callback (trigger on keyboard focus)
     // floating aka always-on-top handled post-window creation
-    set_SDL_flag(wndconfig->maximized, SDL_WINDOW_MAXIMIZED, &sdl_window_flags);
+    set_SDL_flag(wndconfig->maximized, SDL_WINDOW_MAXIMIZED, window);
     // centerCursor handled post-creation via SDL_WarpMouseInWindow (requires sdl fork or at least hook for android)
     // focusOnShow must be handled as either watch or glfwpollevents
     // TODO: mousePassthrough must be handled post-creation via SDL_SetWindowMousePassthrough (https://github.com/libsdl-org/SDL/pull/14561/changes)
     // scaleToMonitor == false must be handled via event SDL_EVENT_WINDOW_DISPLAY_CHANGED, this is documented to be Win
     // and X11 only, not worth supporting, setting this to false is stupid, why is it the GLFW default anyway?
-    set_SDL_flag(wndconfig->scaleFramebuffer, SDL_WINDOW_HIGH_PIXEL_DENSITY, &sdl_window_flags);
+    set_SDL_flag(wndconfig->scaleFramebuffer, SDL_WINDOW_HIGH_PIXEL_DENSITY, window);
     // now to finish translation for the scaleFramebuffer, SDL_GetWindowSizeInPixels for _glfwGetFrameBufferSizeSDL3
     // and SDL_GetWindowSize for _glfwGetWindowSizeSDL3 (its 1:1 mapping omg)
     // then add handling for SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED to finish
     // softFullscreen handled post-window creation as part of exclusive fullscreen code
-    sdl_window_flags |= SDL_WINDOW_OPENGL;
-    window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, sdl_window_flags);
-    if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
 
+    // Needed for deferred window creation. fbconfig is provided via videoMode.
+    window->sdl3.glfw_wndconfig = _glfw_calloc(1, sizeof(_GLFWwndconfig));
+    if (!window->sdl3.glfw_wndconfig) {
+        _glfwInputError(GLFW_OUT_OF_MEMORY, NULL);
+        return GLFW_FALSE;
+    }
+    memcpy(window->sdl3.glfw_wndconfig, wndconfig, sizeof(_GLFWwndconfig));
+
+    // Window creation is deferred due to some window attributes only being settable when we
+    // absolutely know we are GL, VK, or Metal.
     switch (ctxconfig->client) {
         case GLFW_OPENGL_API:
         case GLFW_OPENGL_ES_API:
+            set_SDL_flag(true, SDL_WINDOW_OPENGL, window);
             if (ctxconfig->source == GLFW_OSMESA_CONTEXT_API) {
                 // This is a GLFW specific feature, I don't see why it shouldn't work here.
                 if (!_glfwInitOSMesa())
                     return GLFW_FALSE;
                 if (!_glfwCreateContextOSMesa(window, ctxconfig, fbconfig))
                     return GLFW_FALSE;
+                window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, window->sdl3.sdl_window_flags);
+                if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
             } else {
-
                 // This is shady, this needs testing for stability
                 if (ctxconfig->source == GLFW_EGL_CONTEXT_API) {
                     SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -277,12 +336,20 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                     // Resync monitor state
                     _glfwRefreshMonitors();
                 }
-                _glfwCreateContextSDL(window, ctxconfig, fbconfig);
+                set_SDL_flag(true, SDL_WINDOW_OPENGL, window);
+                set_SDL_flag(false, SDL_WINDOW_METAL, window);
+                set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
+                _glfwCreateGLWindowSDL(window, wndconfig, ctxconfig, fbconfig);
                 if (!_glfwRefreshContextAttribs(window, ctxconfig))
                     return GLFW_FALSE;
             }
             break;
         case GLFW_NO_API:
+            // Check _glfwCreateWindowSurfaceSDL3 for Vulkan window creation
+            // Assume Metal right here, unset the Metal flag at vulkan window creation
+            set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
+            set_SDL_flag(true, SDL_WINDOW_METAL, window);
+            set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
             break;
         default:;
     }
@@ -290,50 +357,7 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // Save the GLFWWindow for use elsewhere
     SDL_SetPointerProperty(SDL_GetWindowProperties(window->sdl3.sdl_window), GLFW_SDL_WIN_PROP_NAME, window);
 
-    // Handle wndconfig (2/2)
-    if (wndconfig->visible)
-    {
-        // This is the verbatim method to do borderless windows as said in the docs, very cursed
-        // The docs didn't compare width and height so am not either
-        GLFWvidmode mode;
-        bool isBorderless = false;
-        if (window->monitor && _glfwGetVideoModeSDL3(window->monitor, &mode)) {
-            isBorderless = wndconfig->softFullscreen ||
-                    (mode.redBits == fbconfig->redBits &&
-                    mode.greenBits == fbconfig->greenBits &&
-                    mode.blueBits == fbconfig->blueBits &&
-                    mode.refreshRate == _glfw.hints.refreshRate);
-        }
-        // if fullscreen
-        if (window->monitor) {
-            // if borderless fullscreen (priority)
-            if (isBorderless) {
-                // This sets what monitor it goes in. Name isn't very intuitive, read its docs.
-                SDL_SetWindowPosition(window->sdl3.sdl_window, wndconfig->xpos, wndconfig->ypos);
-            }
-            // if exclusive fullscreen
-            else
-            {
-                setExclusiveFullscreen(window, window->monitor);
-                enableFullscreen(window);
-
-                if (wndconfig->centerCursor)
-                    _glfwCenterCursorInContentArea(window);
-            }
-
-            // nothing to do for windowed
-
-        }
-
-        _glfwShowWindowSDL3(window);
-        if (wndconfig->focused)
-            _glfwFocusWindowSDL3(window);
-        _glfwSetWindowFloatingSDL3(window, wndconfig->floating);
-    }
-
-    // mousePassthrough remains a PR https://github.com/libsdl-org/SDL/pull/14561
-    if (wndconfig->mousePassthrough)
-        _glfwSetWindowMousePassthroughSDL3(window, GLFW_TRUE);
+    post_window_creation(window);
 
     return GLFW_TRUE;
 }
@@ -639,10 +663,14 @@ GLFWbool _glfwWindowVisibleSDL3(_GLFWwindow* window)
 void _glfwPollEventsSDL3(void)
 {
     SDL_Event event;
+
     while (SDL_PollEvent(&event))
     {
-        SDL_Window *sdl_window = SDL_GetWindowFromID(event.window.windowID);
-        _GLFWwindow *glfw_window = sdl_to_glfw_window(sdl_window);
+        _GLFWwindow *glfw_window = NULL;
+        if (event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST) {
+            SDL_Window *sdl_window = SDL_GetWindowFromID(event.window.windowID);
+            glfw_window = sdl_to_glfw_window(sdl_window);
+        }
         // TODO: Implement all of the events...
         // SDL will produce the events based on its backend, we just have to process them into glfw calls for the app
         // The intenal APIs you need are in input.c, they trigger the callbacks for you too, dw about them
@@ -879,6 +907,12 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
                                       const VkAllocationCallbacks* allocator,
                                       VkSurfaceKHR* surface)
 {
+    // Deferred vulkan window creation
+    set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
+    set_SDL_flag(false, SDL_WINDOW_METAL, window);
+    set_SDL_flag(true, SDL_WINDOW_VULKAN, window);
+    window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->width, window->sdl3.sdl_window_flags);
+    if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
     // Due to limitations in SDL API, we have to do this jank. SDL_GetError() will contain the details
     // We can't make this work non-jankily, we will have to break documentation/spec and just print error to stdout
     VkResult result = _glfwSdlCheckError(SDL_Vulkan_CreateSurface(window->sdl3.sdl_window, instance, allocator, surface))
@@ -886,6 +920,7 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
     : VK_ERROR_INITIALIZATION_FAILED;
     // stdout because I don't trust people to know stderr exists.
     if (result == VK_ERROR_INITIALIZATION_FAILED) printf("glfwCreateWindowSurface -> SDL_Vulkan_CreateSurface failed: %s\n", SDL_GetError());
+    post_window_creation(window);
     return result;
 }
 

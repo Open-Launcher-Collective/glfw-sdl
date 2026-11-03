@@ -65,7 +65,8 @@ static void destroyContextSDL(_GLFWwindow * window) {
     SDL_GL_DestroyContext(window->context.sdl3.context);
 }
 
-GLFWbool _glfwCreateContextSDL(_GLFWwindow* window,
+GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
+                               const _GLFWwndconfig* wndconfig,
                                const _GLFWctxconfig* ctxconfig,
                                const _GLFWfbconfig* fbconfig)
 {
@@ -120,6 +121,10 @@ GLFWbool _glfwCreateContextSDL(_GLFWwindow* window,
         _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
             "SDL: GLFW_AUX_BUFFERS are unsupported.");
     }
+
+    // Deferred OpenGL window creation
+    window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, window->sdl3.sdl_window_flags);
+    if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
 
     // Create context
     window->context.sdl3.context = SDL_GL_CreateContext(window->sdl3.sdl_window);
