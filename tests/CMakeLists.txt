@@ -54,7 +54,7 @@ if (RT_LIBRARY)
     target_link_libraries(threads "${RT_LIBRARY}")
 endif()
 
-if (GLFW_BUILD_X11 OR GLFW_BUILD_WAYLAND)
+if (GLFW_BUILD_X11 OR GLFW_BUILD_WAYLAND OR GLFW_BUILD_SDL3)
     target_compile_definitions(input_text PRIVATE FONTCONFIG_ENABLED)
 endif()
 
