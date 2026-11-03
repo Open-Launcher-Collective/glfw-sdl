@@ -287,7 +287,7 @@ int _glfwInitSDL3(void)
         _glfw.sdl3.scancodes[keycode] = scancode;
     }
 
-    SDL_Init(SDL_SUBSYSTEMS);
+    _glfwSdlCheckError(SDL_Init(SDL_SUBSYSTEMS));
 
     _glfwInitMonitorsSDL3();
 

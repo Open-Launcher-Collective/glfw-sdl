@@ -32,10 +32,12 @@
 
 static void makeContextCurrentSDL(_GLFWwindow * window) {
     if (window == NULL) {
-        SDL_GL_MakeCurrent(SDL_GL_GetCurrentWindow(), NULL);
+        SDL_Window* gl_win = SDL_GL_GetCurrentWindow();
+        _glfwSdlCheckError(gl_win);
+        _glfwSdlCheckError(SDL_GL_MakeCurrent(gl_win, NULL));
         return;
     }
-    SDL_GL_MakeCurrent(window->sdl3.sdl_window, window->context.sdl3.context);
+    _glfwSdlCheckError(SDL_GL_MakeCurrent(window->sdl3.sdl_window, window->context.sdl3.context));
     _glfwPlatformSetTls(&_glfw.contextSlot, window);
 }
 
@@ -50,19 +52,21 @@ static void swapBuffersSDL(_GLFWwindow * window) {
 }
 
 static void swapIntervalSDL(int interval) {
-    SDL_GL_SetSwapInterval(interval);
+    _glfwSdlCheckError(SDL_GL_SetSwapInterval(interval));
 }
 
 static int extensionSupportedSDL(const char * extension) {
-    return SDL_GL_ExtensionSupported(extension);
+    return _glfwSdlCheckError(SDL_GL_ExtensionSupported(extension));
 }
 
 static GLFWglproc getProcAddressSDL(const char* procname) {
-    return SDL_GL_GetProcAddress(procname);
+    const GLFWglproc addr = SDL_GL_GetProcAddress(procname);
+    _glfwSdlCheckError(addr);
+    return addr;
 }
 
 static void destroyContextSDL(_GLFWwindow * window) {
-    SDL_GL_DestroyContext(window->context.sdl3.context);
+    _glfwSdlCheckError(SDL_GL_DestroyContext(window->context.sdl3.context));
 }
 
 GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
@@ -82,40 +86,40 @@ GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
         profile = SDL_GL_CONTEXT_PROFILE_ES;
     }
 
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, profile);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, ctxconfig->major);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, ctxconfig->minor);
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, profile));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, ctxconfig->major));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, ctxconfig->minor));
 
     int flags = 0;
     if (ctxconfig->forward) flags |= SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG;
 
     if (ctxconfig->debug) flags |= SDL_GL_CONTEXT_DEBUG_FLAG;
 
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, flags);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_NO_ERROR, ctxconfig->noerror);
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, flags));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_NO_ERROR, ctxconfig->noerror));
 
     if (ctxconfig->release == GLFW_RELEASE_BEHAVIOR_NONE) {
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_RELEASE_BEHAVIOR,SDL_GL_CONTEXT_RELEASE_BEHAVIOR_NONE);
+        _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_RELEASE_BEHAVIOR,SDL_GL_CONTEXT_RELEASE_BEHAVIOR_NONE));
     } else if (ctxconfig->release == GLFW_RELEASE_BEHAVIOR_FLUSH) {
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_RELEASE_BEHAVIOR,SDL_GL_CONTEXT_RELEASE_BEHAVIOR_FLUSH);
+        _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_RELEASE_BEHAVIOR,SDL_GL_CONTEXT_RELEASE_BEHAVIOR_FLUSH));
     }
 
     // Handle fbconfig
-    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, fbconfig->redBits);
-    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, fbconfig->greenBits);
-    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, fbconfig->blueBits);
-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, fbconfig->alphaBits);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, fbconfig->depthBits);
-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, fbconfig->stencilBits);
-    SDL_GL_SetAttribute(SDL_GL_ACCUM_RED_SIZE, fbconfig->accumRedBits);
-    SDL_GL_SetAttribute(SDL_GL_ACCUM_GREEN_SIZE, fbconfig->accumGreenBits);
-    SDL_GL_SetAttribute(SDL_GL_ACCUM_BLUE_SIZE, fbconfig->accumBlueBits);
-    SDL_GL_SetAttribute(SDL_GL_ACCUM_ALPHA_SIZE, fbconfig->accumAlphaBits);
-    SDL_GL_SetAttribute(SDL_GL_STEREO, fbconfig->stereo);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, fbconfig->samples > 0 ? 1 : 0);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, fbconfig->samples);
-    SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, fbconfig->sRGB);
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, fbconfig->doublebuffer);
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_RED_SIZE, fbconfig->redBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, fbconfig->greenBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, fbconfig->blueBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, fbconfig->alphaBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, fbconfig->depthBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, fbconfig->stencilBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_ACCUM_RED_SIZE, fbconfig->accumRedBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_ACCUM_GREEN_SIZE, fbconfig->accumGreenBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_ACCUM_BLUE_SIZE, fbconfig->accumBlueBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_ACCUM_ALPHA_SIZE, fbconfig->accumAlphaBits));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_STEREO, fbconfig->stereo));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, fbconfig->samples > 0 ? 1 : 0));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, fbconfig->samples));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, fbconfig->sRGB));
+    _glfwSdlCheckError(SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, fbconfig->doublebuffer));
 
     if (fbconfig->auxBuffers) {
         _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
@@ -146,7 +150,8 @@ GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
     // We need the context. We can't grab it at creation.
     const PFN_eglGetCurrentContext p_eglGetCurrentContext =
         (PFN_eglGetCurrentContext) SDL_EGL_GetProcAddress("eglGetCurrentContext");
-    window->context.egl.handle = p_eglGetCurrentContext();
+    if (p_eglGetCurrentContext)
+        window->context.egl.handle = p_eglGetCurrentContext();
     // window->context.egl.client = egl dylib handle. We don't need this, it's used only by egl_context.c
 
     return GLFW_TRUE;

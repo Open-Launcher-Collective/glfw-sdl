@@ -40,11 +40,16 @@
 
 // Main-thread only
 static _GLFWwindow* sdl_to_glfw_window(SDL_Window *sdl_window) {
-    if (sdl_window)
-        return SDL_GetPointerProperty(
-            SDL_GetWindowProperties(sdl_window),
+    _GLFWwindow* result = NULL;
+
+    if (sdl_window) {
+        Uint32 props = SDL_GetWindowProperties(sdl_window);
+        _glfwSdlCheckError(props);
+        result = SDL_GetPointerProperty(
+            props,
             GLFW_SDL_WIN_PROP_NAME, NULL);
-    return NULL;
+    }
+    return result;
 }
 
 static SDL_DisplayMode * sdl_to_glfw_displaymode(_GLFWwindow *window, const GLFWvidmode *best) {
@@ -93,9 +98,11 @@ static void setExclusiveFullscreen(_GLFWwindow* window, _GLFWmonitor *target_mon
     const SDL_DisplayMode* sdl_mode = NULL;
     if (!target_monitor) target_monitor = window->monitor;
     const GLFWvidmode* best = _glfwChooseVideoMode(target_monitor, &window->videoMode);
-    if (!best)
+    if (!best) {
         // In case we found 0 modes, fallback to current one.
         sdl_mode = SDL_GetCurrentDisplayMode(target_monitor->sdl3.sdl_display_id);
+        _glfwSdlCheckError(sdl_mode);
+    }
     else
         sdl_mode = sdl_to_glfw_displaymode(window, best);
     _glfwSdlCheckError(
@@ -171,7 +178,7 @@ static bool SDLCALL cursor_event_watch(void *userdata, SDL_Event *e)
 {
     if (e->type == SDL_EVENT_WINDOW_MOUSE_ENTER) {
         const _GLFWwindow *GLFWwindow = userdata;
-        if (e->window.windowID == SDL_GetWindowID(GLFWwindow->sdl3.sdl_window))
+        if (e->window.windowID && e->window.windowID == SDL_GetWindowID(GLFWwindow->sdl3.sdl_window))
             _glfwSdlCheckError(SDL_SetCursor(GLFWwindow->cursor->sdl3.sdl3_cursor));
     }
 
@@ -190,8 +197,8 @@ static void set_SDL_flag(bool enabled, Uint64 sdl_flag_to_add, _GLFWwindow* wind
 static bool window_has_hidpi(_GLFWwindow *w)
 {
     int lw, lh, pw, ph;
-    SDL_GetWindowSize(w->sdl3.sdl_window, &lw, &lh);
-    SDL_GetWindowSizeInPixels(w->sdl3.sdl_window, &pw, &ph);
+    _glfwSdlCheckError(SDL_GetWindowSize(w->sdl3.sdl_window, &lw, &lh));
+    _glfwSdlCheckError(SDL_GetWindowSizeInPixels(w->sdl3.sdl_window, &pw, &ph));
     return (lw != pw) || (lh != ph);
 }
 

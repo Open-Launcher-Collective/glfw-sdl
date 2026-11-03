@@ -53,7 +53,9 @@ static GLFWbool sdl_to_glfw_vidmode(const SDL_DisplayMode* sdl_mode, GLFWvidmode
 }
 
 static void refresh_current_mode(_GLFWmonitor *monitor) {
+    if (!monitor) return;
     const SDL_DisplayMode* current_sdl_mode = SDL_GetCurrentDisplayMode(monitor->sdl3.sdl_display_id);
+    _glfwSdlCheckError(current_sdl_mode);
     sdl_to_glfw_vidmode(current_sdl_mode, &monitor->currentMode);
 }
 
@@ -105,7 +107,10 @@ static _GLFWmonitor* sdl_to_glfw_display(const SDL_DisplayID sdl_display) {
 
     const float dpi = 96.0f; // Assume 96 DPI to guesstimate size. It does not have to be accurate (also what wayland does)
     float scale = SDL_GetDisplayContentScale(sdl_display); // Use scale to get better guess
-    if (scale <= 0.0f) scale = 1.0f;
+    if (scale <= 0.0f) {
+        _glfwSdlCheckError(false);   // report the SDL error
+        scale = 1.0f;
+    }
     monitor->widthMM  = (int)((monitor->currentMode.width  / scale) * 25.4f / dpi);
     monitor->heightMM = (int)((monitor->currentMode.height / scale) * 25.4f / dpi);
 
