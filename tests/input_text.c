@@ -228,7 +228,12 @@ static int load_custom_font()
 
 #if defined(FONTCONFIG_ENABLED)
 
+
+#if (WIN32) || (_WIN32)
+#include <windows.h>
+#else
 #include <dlfcn.h>
+#endif
 
 typedef struct _FcConfig FcConfig;
 
@@ -263,6 +268,27 @@ static int init_fontconfig(void)
     if (fcLib.handle)
         return GLFW_TRUE;
 
+#if (WIN32) || (_WIN32)
+    fcLib.handle = LoadLibraryA("fontconfig.dll");
+    if (!fcLib.handle)
+        return GLFW_FALSE;
+
+#define GET_FC_SYMBOL(name)                                                \
+    fcLib.name = (void*)GetProcAddress((HMODULE)fcLib.handle, "Fc" #name); \
+    if (!fcLib.name)                                                       \
+    {                                                                      \
+        FreeLibrary((HMODULE)fcLib.handle);                                \
+        fcLib.handle = NULL;                                               \
+        return GLFW_FALSE;                                                 \
+    }
+
+    GET_FC_SYMBOL(InitLoadConfigAndFonts);
+    GET_FC_SYMBOL(ConfigGetFonts);
+    GET_FC_SYMBOL(ConfigDestroy);
+    GET_FC_SYMBOL(PatternGet);
+
+#undef GET_FC_SYMBOL
+#else
     fcLib.handle = dlopen("libfontconfig.so.1", RTLD_LAZY | RTLD_LOCAL);
     if (!fcLib.handle)
         return GLFW_FALSE;
@@ -282,6 +308,7 @@ static int init_fontconfig(void)
     GET_FC_SYMBOL(PatternGet);
 
 #undef GET_FC_SYMBOL
+#endif
 
     return GLFW_TRUE;
 }

@@ -25,6 +25,7 @@
 //========================================================================
 
 #include "internal.h"
+#include "win32_platform.h"
 
 #if defined(GLFW_BUILD_WIN32_MODULE)
 

@@ -70,6 +70,9 @@ if (GLFW_BUILD_SDL3)
                                 sdl_monitor.c sdl_window.c
                                 sdl_joystick.h sdl_joystick.c
                                 sdl_context.c)
+    if (WIN32)
+        target_sources(glfw PRIVATE win32_init.c)
+    endif()
 endif()
 
 if (GLFW_BUILD_WAYLAND)
