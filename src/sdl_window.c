@@ -919,13 +919,44 @@ void _glfwPollEventsSDL3(void)
             case SDL_EVENT_DROP_POSITION:
                 break;
 
-            case SDL_EVENT_JOYSTICK_ADDED:
-
-                _GLFWjoystick* js = _glfwAllocJoystick(name, guid, axisCount, buttonCount, hatCount);
+            case SDL_EVENT_JOYSTICK_ADDED: {
+                SDL_Joystick* joystick = SDL_GetJoystickFromID(event.jdevice.which);
+                SDL_GUID sdl_guide = SDL_GetJoystickGUID(joystick);
+                char guid[33]; // This magic number 33 is from _GLFWjoystick.guid[33]
+                SDL_GUIDToString(sdl_guide, guid, 33);
+                _GLFWjoystick* js = _glfwAllocJoystick(
+                    SDL_GetJoystickName(joystick),
+                    guid,
+                    SDL_GetNumJoystickAxes(joystick),
+                    SDL_GetNumJoystickButtons(joystick),
+                    SDL_GetNumJoystickHats(joystick));
+                SDL_SetPointerProperty(SDL_GetJoystickProperties(joystick), GLFW_SDL_JOY_PROP_NAME, js);
+                _glfwInputJoystick(js, GLFW_CONNECTED);
+                break;
+            }
             case SDL_EVENT_JOYSTICK_REMOVED:
+                SDL_Joystick* joystick = SDL_GetJoystickFromID(event.jdevice.which);
+                if (joystick) {
+                    _GLFWjoystick* js = SDL_GetPointerProperty(
+                        SDL_GetJoystickProperties(joystick),
+                        GLFW_SDL_JOY_PROP_NAME,
+                        NULL
+                    );
+                    if (js) _glfwFreeJoystick(js);
+                }
+                break;
 
-
-            // Monitor notifications
+            // Monitor notifications, will not work properly pre 3.4.20
+            case SDL_EVENT_DISPLAY_ADDED:
+            case SDL_EVENT_DISPLAY_REMOVED:
+            case SDL_EVENT_DISPLAY_MOVED:
+            case SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED:
+            case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+            case SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED:
+            case SDL_EVENT_DISPLAY_USABLE_BOUNDS_CHANGED: {
+                // How exhilarating.
+                _glfwRefreshMonitorsSDL3();
+            }
 
             default:
                 char buffer[1024];
@@ -1196,7 +1227,6 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
  *  @ingroup input
  */
 GLFWAPI void invokeGlfwCharCallback(_GLFWwindow* window, const char* string, int key_mods, GLFWbool characterEvent) {
-
     if (string && *string) {
         _glfwInputChar(window,
                        _glfwDecodeUTF8(&string),
