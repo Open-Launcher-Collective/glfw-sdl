@@ -54,10 +54,10 @@ GLFWbool _glfwConnectSDL3(int platformID, _GLFWplatform* platform)
         .setClipboardString = _glfwSetClipboardStringSDL3,
         .getClipboardString = _glfwGetClipboardStringSDL3,
         // IME
-        .updatePreeditCursorRectangle = _glfwUpdatePreeditCursorRectangleNull,
-        .resetPreeditText = _glfwResetPreeditTextNull,
-        .setIMEStatus = _glfwSetIMEStatusNull,
-        .getIMEStatus = _glfwGetIMEStatusNull,
+        .updatePreeditCursorRectangle = _glfwUpdatePreeditCursorRectangleSDL3,
+        .resetPreeditText = _glfwResetPreeditTextSDL3,
+        .setIMEStatus = _glfwSetIMEStatusSDL3,
+        .getIMEStatus = _glfwGetIMEStatusSDL3,
 
         .initJoysticks = _glfwInitJoysticksSDL3,
         .terminateJoysticks = _glfwTerminateJoysticksSDL3,
@@ -286,7 +286,7 @@ int _glfwInitSDL3(void)
         _glfw.sdl3.keycodes[scancode] = keycode;
         _glfw.sdl3.scancodes[keycode] = scancode;
     }
-
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "candidates, composition");
     _glfwSdlCheckError(SDL_Init(SDL_SUBSYSTEMS));
 
     _glfwInitMonitorsSDL3();

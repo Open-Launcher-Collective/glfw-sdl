@@ -94,19 +94,67 @@ static void setBorderlessFullscreen(_GLFWwindow* window) {
 
 static void enableFullscreen(_GLFWwindow* window)
 {
-    if (!_glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true)))
-        return;
-
-    _glfwInputMonitorWindow(window->monitor, NULL);
+    !_glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true));
 }
 
 static void disableFullscreen(_GLFWwindow* window)
 {
-    if (!_glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, false)))
-        return;
-
-    _glfwInputMonitorWindow(window->monitor, NULL);
+    !_glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, false));
 }
+
+static int sdl_to_glfw_keymod(SDL_Keymod mod)
+{
+    int glfwMods = 0;
+
+    if (mod & SDL_KMOD_SHIFT) glfwMods |= GLFW_MOD_SHIFT;
+    if (mod & SDL_KMOD_CTRL)  glfwMods |= GLFW_MOD_CONTROL;
+    if (mod & SDL_KMOD_ALT)   glfwMods |= GLFW_MOD_ALT;
+    if (mod & SDL_KMOD_GUI)   glfwMods |= GLFW_MOD_SUPER;
+
+    if (mod & SDL_KMOD_CAPS)  glfwMods |= GLFW_MOD_CAPS_LOCK;
+    if (mod & SDL_KMOD_NUM)   glfwMods |= GLFW_MOD_NUM_LOCK;
+
+    return glfwMods;
+}
+
+static int sdl_to_glfw_button(Uint8 sdl_button) {
+    switch (sdl_button) {
+        case SDL_BUTTON_LEFT:   return GLFW_MOUSE_BUTTON_LEFT;    // 0
+        case SDL_BUTTON_RIGHT:  return GLFW_MOUSE_BUTTON_RIGHT;   // 1
+        case SDL_BUTTON_MIDDLE: return GLFW_MOUSE_BUTTON_MIDDLE;  // 2
+        case SDL_BUTTON_X1:     return GLFW_MOUSE_BUTTON_4;       // 3
+        case SDL_BUTTON_X2:     return GLFW_MOUSE_BUTTON_5;       // 4
+        default:                return -1;
+    }
+}
+bool string_to_glfw_textstruct(const char *utf8_string, unsigned int** text, int* textCount, int* textBufferCount) {
+    *textCount = 0;
+    if (!utf8_string || !*utf8_string) {
+        return false;
+    }
+    const char *cur = utf8_string;
+    while (cur && *cur) {
+        const uint32_t codepoint = _glfwDecodeUTF8(&cur);
+        (*textCount)++;
+        // +1 for the null termination
+        if (*textBufferCount < *textCount + 1) {
+            // Double the buffer till we have enough
+            int buffer_count = *textBufferCount;
+            while (*textBufferCount < *textCount + 1) {
+                buffer_count = (buffer_count == 0) ? 1 : buffer_count * 2;
+            }
+            *text = _glfw_realloc(*text,
+                                          sizeof(unsigned int) * buffer_count);
+            *textBufferCount = buffer_count;
+        }
+        if (!*text) break;
+        (*text)[*textCount - 1] = codepoint;
+    }
+    if (*text) {
+        (*text)[*textCount] = 0;
+    }
+}
+
 
 // Feel free to spam this everywhere, x11_init has a case where it sets error even on
 // overall success. We will be taking that one single case and expanding it into how SDL
@@ -157,18 +205,34 @@ static _GLFWwindow * sdl_event_to_glfw_window(SDL_Event *event) {
         if (_glfwSdlCheckError(sdl_window))
             glfw_window = sdl_to_glfw_window(sdl_window);
     }
-    return glfw_window;
-}
-
-static bool SDLCALL cursor_event_watch(void *userdata, SDL_Event* event)
-{
-    if (event->type == SDL_EVENT_WINDOW_MOUSE_ENTER) {
-        _GLFWwindow *glfw_window = sdl_event_to_glfw_window(event);
-        if (glfw_window)
-            _glfwSdlCheckError(SDL_SetCursor(glfw_window->cursor->sdl3.sdl3_cursor));
+    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
+    if (event->type >= SDL_EVENT_KEY_DOWN && event->type <= SDL_EVENT_SCREEN_KEYBOARD_HIDDEN) {
+        SDL_Window *sdl_window = SDL_GetWindowFromID(event->key.windowID);
+        if (_glfwSdlCheckError(sdl_window))
+            glfw_window = sdl_to_glfw_window(sdl_window);
     }
-
-    return true; // dont consume the event, just watch
+    if (event->type == SDL_EVENT_TEXT_EDITING) {
+        SDL_Window *sdl_window = SDL_GetWindowFromID(event->edit.windowID);
+        if (_glfwSdlCheckError(sdl_window))
+            glfw_window = sdl_to_glfw_window(sdl_window);
+    }
+    if (event->type == SDL_EVENT_TEXT_INPUT) {
+        SDL_Window *sdl_window = SDL_GetWindowFromID(event->text.windowID);
+        if (_glfwSdlCheckError(sdl_window))
+            glfw_window = sdl_to_glfw_window(sdl_window);
+    }
+    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
+    if (event->type >= SDL_EVENT_MOUSE_MOTION && event->type <= SDL_EVENT_MOUSE_REMOVED) {
+        SDL_Window *sdl_window = SDL_GetWindowFromID(event->button.windowID);
+        if (_glfwSdlCheckError(sdl_window))
+            glfw_window = sdl_to_glfw_window(sdl_window);
+    }
+    if (event->type >= SDL_EVENT_DROP_FILE && event->type <= SDL_EVENT_DROP_POSITION) {
+        SDL_Window *sdl_window = SDL_GetWindowFromID(event->drop.windowID);
+        if (_glfwSdlCheckError(sdl_window))
+            glfw_window = sdl_to_glfw_window(sdl_window);
+    }
+    return glfw_window;
 }
 
 static void set_SDL_flag(bool enabled, Uint64 sdl_flag_to_add, _GLFWwindow* window) {
@@ -196,14 +260,15 @@ static void post_window_creation(_GLFWwindow *window) {
     {
         // This is the verbatim method to do borderless windows as said in the docs, very cursed
         // The docs didn't compare width and height so am not either
-        GLFWvidmode mode;
+        GLFWvidmode current_mode;
         bool isBorderless = false;
-        if (window->monitor && _glfwGetVideoModeSDL3(window->monitor, &mode)) {
+        if (window->monitor && _glfwGetVideoModeSDL3(window->monitor, &current_mode)) {
             isBorderless = window->sdl3.glfw_wndconfig->softFullscreen ||
-                           (mode.redBits == window->videoMode.redBits &&
-                            mode.greenBits == window->videoMode.greenBits &&
-                            mode.blueBits == window->videoMode.blueBits &&
-                            mode.refreshRate == _glfw.hints.refreshRate);
+                           (current_mode.redBits == window->videoMode.redBits &&
+                            current_mode.greenBits == window->videoMode.greenBits &&
+                            current_mode.blueBits == window->videoMode.blueBits &&
+                            (current_mode.refreshRate == _glfw.hints.refreshRate ||
+                            _glfw.hints.refreshRate == GLFW_DONT_CARE));
         }
         // if fullscreen
         if (window->monitor) {
@@ -328,7 +393,7 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                     SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
                     SDL_Init(SDL_INIT_VIDEO);
                     // Resync monitor state
-                    _glfwRefreshMonitors();
+                    _glfwRefreshMonitorsSDL3();
                 }
                 set_SDL_flag(true, SDL_WINDOW_OPENGL, window);
                 set_SDL_flag(false, SDL_WINDOW_METAL, window);
@@ -390,16 +455,21 @@ void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
 
     // if fullscreen
     if (monitor) {
+        _glfwInputWindowMonitor(window, monitor);
         GLFWvidmode current_mode;
-        _glfwGetVideoModeSDL3(window->monitor, &current_mode);
+        _glfwGetVideoModeSDL3(monitor, &current_mode);
         bool isBorderless = _glfw.hints.window.softFullscreen ||
                 (current_mode.redBits == _glfw.hints.framebuffer.redBits &&
                  current_mode.greenBits == _glfw.hints.framebuffer.greenBits &&
                  current_mode.blueBits == _glfw.hints.framebuffer.blueBits &&
-                 current_mode.refreshRate == _glfw.hints.refreshRate);
+                 (current_mode.refreshRate == _glfw.hints.refreshRate ||
+                 refreshRate == GLFW_DONT_CARE || _glfw.hints.refreshRate == GLFW_DONT_CARE));
         // if borderless fullscreen
         if (isBorderless) {
-            _glfwSetWindowPosSDL3(window, xpos, ypos);
+            int monitor_xpos;
+            int monitor_ypos;
+            _glfwGetMonitorPosSDL3(window->monitor, &monitor_xpos, &monitor_ypos);
+            _glfwSetWindowPosSDL3(window, monitor_xpos, monitor_ypos);
             setBorderlessFullscreen(window);
             enableFullscreen(window);
         }
@@ -412,6 +482,7 @@ void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
                 setExclusiveFullscreen(window, monitor);
                 enableFullscreen(window);
                 window->videoMode.refreshRate = old_refresh;
+                return;
             }
             // The other platforms use window->monitor instead of user provided one too?? Am still following docs?
             setExclusiveFullscreen(window, monitor);
@@ -597,28 +668,235 @@ void _glfwPollEventsSDL3(void)
     while (SDL_PollEvent(&event))
     {
         _GLFWwindow *glfw_window = sdl_event_to_glfw_window(&event);
-        // TODO: Implement all of the events...
-        // SDL will produce the events based on its backend, we just have to process them into glfw calls for the app
-        // The intenal APIs you need are in input.c, they trigger the callbacks for you too, dw about them
-        // processSDLEvent(event)
+
         switch (event.type) {
+            // Window notifications
+            case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                _glfwInputWindowFocus(glfw_window, GLFW_TRUE);
+                break;
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                _glfwInputWindowFocus(glfw_window, GLFW_TRUE);
+                break;
+            case SDL_EVENT_WINDOW_MOVED:
+                _glfwInputWindowPos(glfw_window, event.window.data1, event.window.data2);
+                break;
             // If window is not highdpi, window resized and pixel size are the same
             // If window is highdpi, resized carries logical res, pixel size carries physical pixel res
             case SDL_EVENT_WINDOW_RESIZED:
-                if (!glfw_window) break;
                 _glfwInputWindowSize(glfw_window, event.window.data1, event.window.data2);
                 // If window is not hidpi, framebuffer and window sizes map 1:1, so send window size
                 // OS does the blurry scaling if this is actually a highdpi display.
                 if (!window_has_hidpi(glfw_window))
                     _glfwInputFramebufferSize(glfw_window, event.window.data1, event.window.data2);
                 break;
-
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                if (!glfw_window) break;
                 // If its hidpi, set the raw physical pixels for framebuffer size
                 if (window_has_hidpi(glfw_window))
                     _glfwInputFramebufferSize(glfw_window, event.window.data1, event.window.data2);
                 break;
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                _glfwInputWindowIconify(glfw_window, GLFW_TRUE);
+                glfw_window->sdl3.was_minimized = true;
+                break;
+            case SDL_EVENT_WINDOW_MAXIMIZED:
+                _glfwInputWindowMaximize(glfw_window, GLFW_TRUE);
+                glfw_window->sdl3.was_maximized = true;
+                break;
+            case SDL_EVENT_WINDOW_RESTORED:
+                if (glfw_window->sdl3.was_minimized) {
+                    _glfwInputWindowIconify(glfw_window, GLFW_FALSE);
+                    glfw_window->sdl3.was_minimized = false;
+                }
+                if (glfw_window->sdl3.was_maximized) {
+                    _glfwInputWindowMaximize(glfw_window, GLFW_FALSE);
+                    glfw_window->sdl3.was_maximized = false;
+                }
+                break;
+            case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+            {
+                float scale = SDL_GetWindowDisplayScale(glfw_window->sdl3.sdl_window);
+                if (scale > 0.0f)
+                    _glfwInputWindowContentScale(glfw_window, scale, scale);
+                break;
+            }
+            case SDL_EVENT_WINDOW_EXPOSED: // Maybe swap this to an event watcher
+                _glfwInputWindowDamage(glfw_window);
+                break;
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                _glfwInputWindowCloseRequest(glfw_window);
+                break;
+            case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+                _glfwSetWindowMonitorSDL3(glfw_window,
+                    _glfwGetMonitorFromSDL(
+                        SDL_GetDisplayForWindow(
+                        glfw_window->sdl3.sdl_window)
+                    ),
+                    0, 0, 0, 0, GLFW_DONT_CARE
+                );
+                break;
+            case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+                _glfwInputWindowMonitor(glfw_window, NULL);
+                break;
+
+            // Input notifications
+            case SDL_EVENT_KEY_UP:
+            case SDL_EVENT_KEY_DOWN: {
+                const bool press = (event.type == SDL_EVENT_KEY_UP) ? GLFW_RELEASE : GLFW_PRESS;
+                const int mods = sdl_to_glfw_keymod(event.key.mod);
+                // This is based off of the prexisting backends
+                // For context, this is for _glfwInputChar, which expects you to tell it whenever there is a
+                // modifier being pressed that's supposed to block normal input. This way it can stop the char
+                // callback but continue in charmods. This is intended for diacritics and stuff.
+#if defined(_WIN32)
+                const bool plain = !(mods & GLFW_MOD_ALT);
+#elif defined(__APPLE__)
+                const bool plain = !(mods & GLFW_MOD_SUPER);
+#elif defined(_GLFW_X11) || defined(_GLFW_WAYLAND)
+                const bool plain = !(mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT));
+#else
+                // This is a bit shady but it stops duplicate text?
+                const bool plain = !SDL_TextInputActive(SDL_GetWindowFromID(event.key.windowID));
+#endif
+
+                // NOTE: FOR EMOJI SUPPORT READ THIS.
+                // This only supports ASCII (and plusminus sign) because SDL won't give us more unicode.
+                // To get full UTF support, we need additional GLFW public API to allow platforms to inject
+                // callback events themselves. This means exposing this current event handling as a public API.
+
+                // SDL will not run KEY_* events for anything that doesn't have matching SDL_SCANCODE_*.
+                // SDL only provides full UTF8 via the IME handling. Invoking that stops us from receiving
+                // KEY_* events.
+                _glfwInputKey(glfw_window,
+                    _glfw.sdl3.keycodes[event.key.scancode], // May swap to event.key.raw
+                    event.key.scancode,
+                    press,
+                    mods);
+                if (!press && (event.key.key & (SDLK_SCANCODE_MASK | SDLK_EXTENDED_MASK)) == 0) {
+                    _glfwInputChar(glfw_window,
+                        event.key.key, // Works because SDL_Keycode is pretty much just unicode
+                        mods,
+                        plain);
+                }
+                break;
+            }
+            case SDL_EVENT_TEXT_EDITING: {
+                // TESTME
+                // I can't figure out how to test this
+                _GLFWpreedit* preedit = &glfw_window->preedit;
+                preedit->textCount = 0;
+                preedit->text = NULL;
+                preedit->blockSizesCount  = 0;
+                // We max only have 3 blocks and repeatedly reallocating is pretty dumb
+                if (!preedit->blockSizes) {
+                    int bufSize = 3;
+                    preedit->blockSizesBufferCount = bufSize;
+                    preedit->blockSizes = _glfw_calloc(sizeof(int), bufSize);
+                }
+                preedit->focusedBlockIndex = 0;
+                preedit->caretIndex       = event.edit.start;
+                string_to_glfw_textstruct(event.edit.text,
+                    &preedit->text,
+                    &preedit->textCount,
+                    &preedit->textBufferCount);
+
+                if (!preedit->text) break;
+                // Null termination for text
+                if (preedit->text && preedit->textCount < preedit->textBufferCount)
+                    preedit->text[preedit->textCount] = 0;
+
+                // Set blocks. Only used for IME composition (when CJK chars are typed via latin char)
+
+                // A "block" is a contiguous run of codepoints, split at the IME's
+                // selection boundaries. Up to three: before / selection / after.
+                //
+                // Example: "A quick |brown| fox"   (selection = "brown")
+                //   blockSizes[0] = 8   ("A quick ")   before
+                //   blockSizes[1] = 5   ("brown")      selection — focusedBlockIndex = 1
+                //   blockSizes[2] = 4   (" fox")       after
+                //   blockSizesCount = 3
+                //
+                // No text            → 0 blocks (callback with count 0)
+                // No selection       → 1 block  (whole string, focusedBlockIndex = 0)
+                // Selection at edge  → 2 blocks (selection reaches start or end)
+                //
+                // blockSizes[] holds the length of the block. You can derive the block from the text.
+                // Blocks are typically multi-block for CJK IMEs (they select during conversion), but
+                // the split fires for any IME that reports a non-empty selection range.
+
+                if (preedit->textCount > 0) {
+                    // Remove possible -1 value from event
+                    int start  = (event.edit.start  < 0) ? 0 : event.edit.start;
+                    int length = (event.edit.length < 0) ? 0 : event.edit.length;
+
+                    if (start > 0 && length > 0) {
+                        preedit->blockSizes[preedit->blockSizesCount++] == start;
+                    }
+
+                    preedit->focusedBlockIndex = preedit->blockSizesCount;
+                    preedit->blockSizes[preedit->blockSizesCount++] = length ? length : preedit->textCount;
+
+                    const int selectionLength = start + length;
+
+                    if (length && selectionLength != preedit->textCount)
+                        preedit->blockSizes[preedit->blockSizesCount++] = preedit->textCount - selectionLength;
+                }
+                _glfwInputPreedit(glfw_window);
+                break;
+            }
+            case SDL_EVENT_TEXT_INPUT: {
+                // Used for most text
+                const char *utf8_string = event.edit.text;
+                while (utf8_string && *utf8_string) {
+                    _glfwInputChar(glfw_window, _glfwDecodeUTF8(&utf8_string), 0, true);
+                }
+                break;
+            }
+            case SDL_EVENT_TEXT_EDITING_CANDIDATES: {
+                _GLFWpreedit* preedit = &glfw_window->preedit;
+                preedit->candidateCount     = event.edit_candidates.num_candidates;
+                preedit->candidateSelection = event.edit_candidates.selected_candidate;
+                preedit->candidatePageStart = 0;
+                preedit->candidatePageSize  = event.edit_candidates.num_candidates;
+                preedit->candidates = _glfw_realloc(preedit->candidates,
+                    sizeof(_GLFWpreeditcandidate) * preedit->candidateCount);
+                for (int i = 0; i < preedit->candidateCount; i++) {
+                    _GLFWpreeditcandidate *candidate = &preedit->candidates[i];
+                    string_to_glfw_textstruct(event.edit_candidates.candidates[i],
+                        &candidate->text,
+                        &candidate->textCount,
+                        &candidate->textBufferCount);
+                }
+                _glfwInputPreeditCandidate(glfw_window);
+            }
+            case SDL_EVENT_MOUSE_WHEEL:
+                _glfwInputScroll(glfw_window, event.wheel.x, event.wheel.y);
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                _glfwInputMouseClick(glfw_window,
+                    sdl_to_glfw_button(event.button.button),
+                    event.button.down,
+                    sdl_to_glfw_keymod(SDL_GetModState()));
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                _glfwInputCursorPos(glfw_window, event.motion.x, event.motion.y);
+                break;
+            case SDL_EVENT_WINDOW_MOUSE_ENTER:
+            case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+                _glfwInputCursorEnter(glfw_window, event.type == SDL_EVENT_WINDOW_MOUSE_ENTER);
+                break;
+            case SDL_EVENT_DROP_BEGIN:
+                glfw_window->sdl3.dropped.file_paths = 0;
+                glfw_window->sdl3.dropped.paths = 0;
+                break;
+            case SDL_EVENT_DROP_FILE:
+
+            case SDL_EVENT_DROP_COMPLETE:
+                _glfwInputDrop(glfw_window, dropped_count, dropped_paths);
+                break;
+
+
+            // Monitor notifications
 
             default:
                 char buffer[1024];
@@ -755,15 +1033,7 @@ void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
 
 void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor)
 {
-    // window->cursor == cursor. The 2nd argument is redundant yeah.
 
-    if (!cursor) { // If NULL, unset the cursor.
-        SDL_RemoveEventWatch(cursor_event_watch, window);
-        _glfwSdlCheckError(SDL_SetCursor(SDL_GetDefaultCursor()));
-    }
-
-    // There is no way to have the "per-window" behaviour cleanly, so use events to swap cursors
-    _glfwSdlCheckError(SDL_AddEventWatch(cursor_event_watch, window));
 }
 
 void _glfwSetClipboardStringSDL3(const char* string)
@@ -794,10 +1064,15 @@ void _glfwResetPreeditTextSDL3(_GLFWwindow* window)
 
 void _glfwSetIMEStatusSDL3(_GLFWwindow* window, int active)
 {
+    // No way to easily get _glfwInputIMEStatus cause the state of IME
+    // is abstracted away. Just report the state of it as SDL does.
+    // SDL_TextInputActive() returns the state of SDL IME, not platform.
     if (active) {
         _glfwSdlCheckError(SDL_StartTextInput(window->sdl3.sdl_window));
+        _glfwInputIMEStatus(window);
     } else {
         _glfwSdlCheckError(SDL_StopTextInput(window->sdl3.sdl_window));
+        _glfwInputIMEStatus(window);
     }
 }
 

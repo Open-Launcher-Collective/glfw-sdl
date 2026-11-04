@@ -107,7 +107,7 @@ static _GLFWmonitor* sdl_to_glfw_display(const SDL_DisplayID sdl_display) {
 
     const float dpi = 96.0f; // Assume 96 DPI to guesstimate size. It does not have to be accurate (also what wayland does)
     float scale = SDL_GetDisplayContentScale(sdl_display); // Use scale to get better guess
-    if (scale <= 0.0f) {
+    if (!(scale > 0.0f)) {
         _glfwSdlCheckError(false);   // report the SDL error
         scale = 1.0f;
     }
@@ -121,7 +121,25 @@ static _GLFWmonitor* sdl_to_glfw_display(const SDL_DisplayID sdl_display) {
 //////                       GLFW internal API                      //////
 //////////////////////////////////////////////////////////////////////////
 
-GLFWbool _glfwRefreshMonitors(void) {
+_GLFWmonitor * _glfwGetMonitorFromSDL(SDL_DisplayID sdl_display) {
+    // Check state
+    for (int i = 0; i < _glfw.monitorCount; i++) {
+        if (_glfw.monitors[i]->sdl3.sdl_display_id == sdl_display) {
+            return _glfw.monitors[i];
+        }
+    }
+    // If not stored, we are stale
+    if (!_glfwRefreshMonitorsSDL3())
+        return NULL;
+    for (int i = 0; i < _glfw.monitorCount; i++)
+    {
+        if (_glfw.monitors[i]->sdl3.sdl_display_id == sdl_display)
+            return _glfw.monitors[i];
+    }
+    return NULL;
+}
+
+GLFWbool _glfwRefreshMonitorsSDL3(void) {
     int display_count = 0;
     SDL_DisplayID* sdl_displays = SDL_GetDisplays(&display_count);
     if (!_glfwSdlCheckError(sdl_displays)) return GLFW_FALSE;
@@ -159,7 +177,7 @@ GLFWbool _glfwRefreshMonitors(void) {
 // Event handling has to properly populate this and keep in sync with SDL.
 GLFWbool _glfwInitMonitorsSDL3(void)
 {
-    return _glfwRefreshMonitors();
+    return _glfwRefreshMonitorsSDL3();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -187,7 +205,7 @@ void _glfwGetMonitorContentScaleSDL3(_GLFWmonitor* monitor,
                                      float* xscale, float* yscale)
 {
     const float scale = SDL_GetDisplayContentScale(monitor->sdl3.sdl_display_id);
-    if (_glfwSdlCheckError(scale <= 0.0f)) return;
+    if (_glfwSdlCheckError(!(scale > 0.0f))) return;
     if (xscale)
         *xscale = scale;
     if (yscale)

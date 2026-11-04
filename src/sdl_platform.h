@@ -47,6 +47,13 @@ typedef struct _GLFWwindowSDL3
     SDL_WindowFlags sdl_window_flags;
     // Incomplete copy, missing title.
     _GLFWwndconfig* glfw_wndconfig; // Needed cause we defer window creation for Vulkan and Metal support
+    bool was_minimized;
+    bool was_maximized;
+    struct {
+        char **file_paths;
+        int file_count;
+        int file_capacity;
+    } dropped;
 } _GLFWwindowSDL3;
 
 // SDL3-specific per-monitor data
@@ -95,8 +102,9 @@ GLFWbool _glfwGetVideoModeSDL3(_GLFWmonitor* monitor, GLFWvidmode* mode);
 GLFWbool _glfwGetGammaRampSDL3(_GLFWmonitor* monitor, GLFWgammaramp* ramp);
 void _glfwSetGammaRampSDL3(_GLFWmonitor* monitor, const GLFWgammaramp* ramp);
 
+_GLFWmonitor* _glfwGetMonitorFromSDL(SDL_DisplayID sdl_display);
 GLFWbool _glfwInitMonitorsSDL3(void);
-GLFWbool _glfwRefreshMonitors(void);
+GLFWbool _glfwRefreshMonitorsSDL3(void);
 
 GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window, const _GLFWwndconfig* wndconfig, const _GLFWctxconfig* ctxconfig, const _GLFWfbconfig* fbconfig);
 void _glfwDestroyWindowSDL3(_GLFWwindow* window);
