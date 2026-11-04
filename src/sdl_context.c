@@ -31,13 +31,10 @@
 #include <assert.h>
 
 static void makeContextCurrentSDL(_GLFWwindow * window) {
-    if (window == NULL) {
-        SDL_Window* gl_win = SDL_GL_GetCurrentWindow();
-        _glfwSdlCheckError(gl_win);
-        _glfwSdlCheckError(SDL_GL_MakeCurrent(gl_win, NULL));
-        return;
-    }
-    _glfwSdlCheckError(SDL_GL_MakeCurrent(window->sdl3.sdl_window, window->context.sdl3.context));
+    SDL_Window* win = window ? window->sdl3.sdl_window : SDL_GL_GetCurrentWindow();
+    SDL_GLContext context = window ? window->context.sdl3.context: NULL;
+    _glfwSdlCheckError(win);
+    _glfwSdlCheckError(SDL_GL_MakeCurrent(win, context));
     _glfwPlatformSetTls(&_glfw.contextSlot, window);
 }
 
