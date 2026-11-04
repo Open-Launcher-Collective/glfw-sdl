@@ -38,19 +38,54 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 // Main-thread only
-static _GLFWwindow* sdl_to_glfw_window(SDL_Window *sdl_window) {
-    _GLFWwindow* result = NULL;
-
-    if (sdl_window) {
+static _GLFWwindow* sdl_event_to_glfw_window(SDL_Event *event) {
+    SDL_Window *sdl_window = 0;
+    if (event->type >= SDL_EVENT_WINDOW_FIRST && event->type <= SDL_EVENT_WINDOW_LAST) {
+        sdl_window = SDL_GetWindowFromID(event->window.windowID);
+    }
+    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
+    if (event->type >= SDL_EVENT_KEY_DOWN && event->type <= SDL_EVENT_SCREEN_KEYBOARD_HIDDEN) {
+        sdl_window = SDL_GetWindowFromID(event->key.windowID);
+    }
+    if (event->type == SDL_EVENT_TEXT_EDITING) {
+        sdl_window = SDL_GetWindowFromID(event->edit.windowID);
+    }
+    if (event->type == SDL_EVENT_TEXT_INPUT) {
+        sdl_window = SDL_GetWindowFromID(event->text.windowID);
+    }
+    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
+    if (event->type >= SDL_EVENT_MOUSE_MOTION && event->type <= SDL_EVENT_MOUSE_REMOVED) {
+        sdl_window = SDL_GetWindowFromID(event->button.windowID);
+    }
+    if (event->type >= SDL_EVENT_DROP_FILE && event->type <= SDL_EVENT_DROP_POSITION) {
+        sdl_window = SDL_GetWindowFromID(event->drop.windowID);
+    }
+    if (_glfwSdlCheckError(sdl_window)) {
         Uint32 props = SDL_GetWindowProperties(sdl_window);
         _glfwSdlCheckError(props);
         if (props) {
-            result = SDL_GetPointerProperty(props, GLFW_SDL_WIN_PROP_NAME, NULL);
+            void* result = SDL_GetPointerProperty(props, GLFW_SDL_WIN_PROP_NAME, NULL);
             _glfwSdlCheckError(result);
         }
     }
+    return NULL;
+}
+
+static SDL_Surface* glfwImageToSDLSurface(const GLFWimage* image, SDL_PixelFormat format)
+{
+    if (!image || !image->pixels || image->width <= 0 || image->height <= 0)
+        return NULL;
+    SDL_Surface* result = SDL_CreateSurfaceFrom(
+        image->width,
+        image->height,
+        // While GLFW does always seem to use SDL_PIXELFORMAT_RGBA32, GLFWImage documentation
+        // states that the format is function dependent. Therefore the function impl should pass format.
+        format,
+        image->pixels,
+        image->width * 4
+    );
+    _glfwSdlCheckError(result);
     return result;
 }
 
@@ -65,7 +100,7 @@ static bool window_has_flags(_GLFWwindow* window, Uint64 has_flags) {
 }
 
 // Make the specified window and its video mode active on specified monitor or current monitor window if monitor == NULL
-//
+// Main-thread only
 static void setExclusiveFullscreen(_GLFWwindow* window, _GLFWmonitor *target_monitor)
 {
     const SDL_DisplayMode* sdl_mode = NULL;
@@ -88,16 +123,19 @@ static void setExclusiveFullscreen(_GLFWwindow* window, _GLFWmonitor *target_mon
     _glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true));
 }
 
+// Main-thread only
 static void setBorderlessFullscreen(_GLFWwindow* window) {
     _glfwSdlCheckError(
     SDL_SetWindowFullscreenMode(window->sdl3.sdl_window, NULL));
 }
 
+// Main-thread only
 static void enableFullscreen(_GLFWwindow* window)
 {
     !_glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, true));
 }
 
+// Main-thread only
 static void disableFullscreen(_GLFWwindow* window)
 {
     !_glfwSdlCheckError(SDL_SetWindowFullscreen(window->sdl3.sdl_window, false));
@@ -128,10 +166,11 @@ static int sdl_to_glfw_button(Uint8 sdl_button) {
         default:                return -1;
     }
 }
-bool string_to_glfw_textstruct(const char *utf8_string, unsigned int** text, int* textCount, int* textBufferCount) {
+
+static void string_to_glfw_textstruct(const char *utf8_string, unsigned int** text, int* textCount, int* textBufferCount) {
     *textCount = 0;
     if (!utf8_string || !*utf8_string) {
-        return false;
+        return;
     }
     const char *cur = utf8_string;
     while (cur && *cur) {
@@ -156,6 +195,26 @@ bool string_to_glfw_textstruct(const char *utf8_string, unsigned int** text, int
     }
 }
 
+static void set_SDL_flag(bool enabled, Uint64 sdl_flag_to_add, _GLFWwindow* window) {
+    if (enabled) {
+        window->sdl3.sdl_window_flags |= sdl_flag_to_add;
+    } else {
+        window->sdl3.sdl_window_flags &= ~sdl_flag_to_add;
+    }
+}
+
+// Used to determine whether window is hidpi. Hints aren't reliable.
+static bool window_has_hidpi(_GLFWwindow *w)
+{
+    int lw = 0, lh = 0, pw = 0, ph = 0;
+    _glfwSdlCheckError(SDL_GetWindowSize(w->sdl3.sdl_window, &lw, &lh));
+    _glfwSdlCheckError(SDL_GetWindowSizeInPixels(w->sdl3.sdl_window, &pw, &ph));
+    return (lw != pw) || (lh != ph);
+}
+
+//////////////////////////////////////////////////////////////////////////
+//////                       GLFW internal API                      //////
+//////////////////////////////////////////////////////////////////////////
 
 // Feel free to spam this everywhere, x11_init has a case where it sets error even on
 // overall success. We will be taking that one single case and expanding it into how SDL
@@ -182,126 +241,6 @@ const char* _glfwSdlCheckStringErrorTraced(const char* value,
     return value;
 }
 
-SDL_Surface* glfwImageToSDLSurface(const GLFWimage* image, SDL_PixelFormat format)
-{
-    if (!image || !image->pixels || image->width <= 0 || image->height <= 0)
-        return NULL;
-    SDL_Surface* result = SDL_CreateSurfaceFrom(
-        image->width,
-        image->height,
-        // While GLFW does always seem to use SDL_PIXELFORMAT_RGBA32, GLFWImage documentation
-        // states that the format is function dependent. Therefore the function impl should pass format.
-        format,
-        image->pixels,
-        image->width * 4
-    );
-    _glfwSdlCheckError(result);
-    return result;
-}
-
-static _GLFWwindow * sdl_event_to_glfw_window(SDL_Event *event) {
-    _GLFWwindow *glfw_window = NULL;
-    if (event->type >= SDL_EVENT_WINDOW_FIRST && event->type <= SDL_EVENT_WINDOW_LAST) {
-        SDL_Window *sdl_window = SDL_GetWindowFromID(event->window.windowID);
-        if (_glfwSdlCheckError(sdl_window))
-            glfw_window = sdl_to_glfw_window(sdl_window);
-    }
-    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
-    if (event->type >= SDL_EVENT_KEY_DOWN && event->type <= SDL_EVENT_SCREEN_KEYBOARD_HIDDEN) {
-        SDL_Window *sdl_window = SDL_GetWindowFromID(event->key.windowID);
-        if (_glfwSdlCheckError(sdl_window))
-            glfw_window = sdl_to_glfw_window(sdl_window);
-    }
-    if (event->type == SDL_EVENT_TEXT_EDITING) {
-        SDL_Window *sdl_window = SDL_GetWindowFromID(event->edit.windowID);
-        if (_glfwSdlCheckError(sdl_window))
-            glfw_window = sdl_to_glfw_window(sdl_window);
-    }
-    if (event->type == SDL_EVENT_TEXT_INPUT) {
-        SDL_Window *sdl_window = SDL_GetWindowFromID(event->text.windowID);
-        if (_glfwSdlCheckError(sdl_window))
-            glfw_window = sdl_to_glfw_window(sdl_window);
-    }
-    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
-    if (event->type >= SDL_EVENT_MOUSE_MOTION && event->type <= SDL_EVENT_MOUSE_REMOVED) {
-        SDL_Window *sdl_window = SDL_GetWindowFromID(event->button.windowID);
-        if (_glfwSdlCheckError(sdl_window))
-            glfw_window = sdl_to_glfw_window(sdl_window);
-    }
-    if (event->type >= SDL_EVENT_DROP_FILE && event->type <= SDL_EVENT_DROP_POSITION) {
-        SDL_Window *sdl_window = SDL_GetWindowFromID(event->drop.windowID);
-        if (_glfwSdlCheckError(sdl_window))
-            glfw_window = sdl_to_glfw_window(sdl_window);
-    }
-    return glfw_window;
-}
-
-static void set_SDL_flag(bool enabled, Uint64 sdl_flag_to_add, _GLFWwindow* window) {
-    if (enabled) {
-        window->sdl3.sdl_window_flags |= sdl_flag_to_add;
-    } else {
-        window->sdl3.sdl_window_flags &= ~sdl_flag_to_add;
-    }
-}
-
-// Used to determine whether window is hidpi. Hints aren't reliable.
-static bool window_has_hidpi(_GLFWwindow *w)
-{
-    int lw = 0, lh = 0, pw = 0, ph = 0;
-    _glfwSdlCheckError(SDL_GetWindowSize(w->sdl3.sdl_window, &lw, &lh));
-    _glfwSdlCheckError(SDL_GetWindowSizeInPixels(w->sdl3.sdl_window, &pw, &ph));
-    return (lw != pw) || (lh != ph);
-}
-
-// Setup after window creation. Needed because we defer actual creation.
-//
-static void post_window_creation(_GLFWwindow *window) {
-    // Handle wndconfig (2/2)
-    if (window->sdl3.glfw_wndconfig->visible)
-    {
-        // This is the verbatim method to do borderless windows as said in the docs, very cursed
-        // The docs didn't compare width and height so am not either
-        GLFWvidmode current_mode;
-        bool isBorderless = false;
-        if (window->monitor && _glfwGetVideoModeSDL3(window->monitor, &current_mode)) {
-            isBorderless = window->sdl3.glfw_wndconfig->softFullscreen ||
-                           (current_mode.redBits == window->videoMode.redBits &&
-                            current_mode.greenBits == window->videoMode.greenBits &&
-                            current_mode.blueBits == window->videoMode.blueBits &&
-                            (current_mode.refreshRate == _glfw.hints.refreshRate ||
-                            _glfw.hints.refreshRate == GLFW_DONT_CARE));
-        }
-        // if fullscreen
-        if (window->monitor) {
-            // if borderless fullscreen (priority)
-            if (isBorderless) {
-                // This sets what monitor it goes in. Name isn't very intuitive, read its docs.
-                _glfwSdlCheckError(SDL_SetWindowPosition(window->sdl3.sdl_window, window->sdl3.glfw_wndconfig->xpos, window->sdl3.glfw_wndconfig->ypos));
-            }
-            // if exclusive fullscreen
-            else
-            {
-                setExclusiveFullscreen(window, window->monitor);
-                enableFullscreen(window);
-
-                if (window->sdl3.glfw_wndconfig->centerCursor)
-                    _glfwCenterCursorInContentArea(window);
-            }
-
-            // nothing to do for windowed
-
-        }
-
-        _glfwShowWindowSDL3(window);
-        if (window->sdl3.glfw_wndconfig->focused)
-            _glfwFocusWindowSDL3(window);
-        _glfwSetWindowFloatingSDL3(window, window->sdl3.glfw_wndconfig->floating);
-    }
-
-    // mousePassthrough remains a PR https://github.com/libsdl-org/SDL/pull/14561
-    if (window->sdl3.glfw_wndconfig->mousePassthrough)
-        _glfwSetWindowMousePassthroughSDL3(window, GLFW_TRUE);
-}
 //////////////////////////////////////////////////////////////////////////
 //////                       GLFW platform API                      //////
 //////////////////////////////////////////////////////////////////////////
@@ -372,8 +311,6 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     }
     memcpy(window->sdl3.glfw_wndconfig, wndconfig, sizeof(_GLFWwndconfig));
 
-    // Window creation is deferred for Vulkan and Metal due to some window attributes only being settable when we
-    // absolutely know we are GL, VK, or Metal.
     switch (ctxconfig->client) {
         case GLFW_OPENGL_API:
         case GLFW_OPENGL_ES_API:
@@ -394,14 +331,14 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                     _glfwRefreshMonitorsSDL3();
                 }
                 set_SDL_flag(true, SDL_WINDOW_OPENGL, window);
-                set_SDL_flag(false, SDL_WINDOW_METAL, window);
-                set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
                 _glfwCreateGLWindowSDL(window, wndconfig, ctxconfig, fbconfig);
             }
             break;
         case GLFW_NO_API:
-            // Check _glfwCreateWindowSurfaceSDL3 for Vulkan window creation
-            // Check glfwGetCocoaWindow(), the one in this file, for Metal
+            // VK/Metal should work just fine here. If it's VK, it'll call _glfwCreateWindowSurfaceSDL3
+            // If it's Metal, it'll just go straight to Metal. Needs testing if bypassing SDL like this is fine.
+            window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, window->sdl3.sdl_window_flags);
+            if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
             break;
         default:;
     }
@@ -413,7 +350,50 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // Save the GLFWWindow for use elsewhere
     _glfwSdlCheckError(SDL_SetPointerProperty(SDL_GetWindowProperties(window->sdl3.sdl_window), GLFW_SDL_WIN_PROP_NAME, window));
 
-    post_window_creation(window);
+    // Handle wndconfig (2/2)
+    if (window->sdl3.glfw_wndconfig->visible)
+    {
+        // This is the verbatim method to do borderless windows as said in the docs, very cursed
+        // The docs didn't compare width and height so am not either
+        GLFWvidmode current_mode;
+        bool isBorderless = false;
+        if (window->monitor && _glfwGetVideoModeSDL3(window->monitor, &current_mode)) {
+            isBorderless = window->sdl3.glfw_wndconfig->softFullscreen ||
+                           (current_mode.redBits == window->videoMode.redBits &&
+                            current_mode.greenBits == window->videoMode.greenBits &&
+                            current_mode.blueBits == window->videoMode.blueBits &&
+                            (current_mode.refreshRate == _glfw.hints.refreshRate ||
+                             _glfw.hints.refreshRate == GLFW_DONT_CARE));
+        }
+        // if fullscreen
+        if (window->monitor) {
+            // if borderless fullscreen (priority)
+            if (isBorderless) {
+                // This sets what monitor it goes in. Name isn't very intuitive, read its docs.
+                _glfwSdlCheckError(SDL_SetWindowPosition(window->sdl3.sdl_window, window->sdl3.glfw_wndconfig->xpos, window->sdl3.glfw_wndconfig->ypos));
+            }
+            // if exclusive fullscreen
+            else
+            {
+                setExclusiveFullscreen(window, window->monitor);
+                enableFullscreen(window);
+
+                if (window->sdl3.glfw_wndconfig->centerCursor)
+                    _glfwCenterCursorInContentArea(window);
+            }
+
+            // nothing to do for windowed
+
+        }
+
+        _glfwShowWindowSDL3(window);
+        if (window->sdl3.glfw_wndconfig->focused)
+            _glfwFocusWindowSDL3(window);
+        _glfwSetWindowFloatingSDL3(window, window->sdl3.glfw_wndconfig->floating);
+    }
+    // mousePassthrough remains a PR https://github.com/libsdl-org/SDL/pull/14561
+    if (window->sdl3.glfw_wndconfig->mousePassthrough)
+        _glfwSetWindowMousePassthroughSDL3(window, GLFW_TRUE);
 
     return GLFW_TRUE;
 }
@@ -1178,18 +1158,6 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
                                       const VkAllocationCallbacks* allocator,
                                       VkSurfaceKHR* surface)
 {
-    if (!window->sdl3.sdl_window) {
-        // Deferred vulkan window creation
-        set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
-        set_SDL_flag(false, SDL_WINDOW_METAL, window);
-        set_SDL_flag(true, SDL_WINDOW_VULKAN, window);
-        window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->width, window->sdl3.sdl_window_flags);
-        if (!_glfwSdlCheckError(window->sdl3.sdl_window)) {
-            printf("glfwCreateWindowSurface -> SDL_CreateWindow failed: %s\n", SDL_GetError());
-            SDL_DestroyWindow(window->sdl3.sdl_window);
-            return VK_ERROR_INITIALIZATION_FAILED;
-        }
-    }
     // Due to limitations in SDL API, we have to do this jank. SDL_GetError() will contain the details
     // We can't make this work non-jankily, we will have to break documentation/spec and just print error to stdout
     VkResult result = _glfwSdlCheckError(SDL_Vulkan_CreateSurface(window->sdl3.sdl_window, instance, allocator, surface))
@@ -1197,7 +1165,6 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
     : VK_ERROR_INITIALIZATION_FAILED;
     // stdout because I don't trust people to know stderr exists.
     if (result == VK_ERROR_INITIALIZATION_FAILED) printf("glfwCreateWindowSurface -> SDL_Vulkan_CreateSurface failed: %s\n", SDL_GetError());
-    post_window_creation(window);
     return result;
 }
 
@@ -1262,19 +1229,6 @@ GLFWAPI id glfwGetCocoaWindow(GLFWwindow* handle)
     _GLFWwindow* window = (_GLFWwindow*) handle;
     assert(window != NULL);
 
-    if (!window->sdl3.sdl_window) {
-        // Deferred metal window creation
-        set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
-        set_SDL_flag(true, SDL_WINDOW_METAL, window);
-        set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
-        window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->height, window->sdl3.sdl_window_flags);
-        if (!_glfwSdlCheckError(window->sdl3.sdl_window)) {
-            SDL_DestroyWindow(window->sdl3.sdl_window);
-            return NULL;
-        }
-        post_window_creation(window);
-    }
-
     return SDL_GetPointerProperty(
         SDL_GetWindowProperties(window->sdl3.sdl_window),
         SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
@@ -1295,14 +1249,6 @@ GLFWAPI id glfwGetCocoaView(GLFWwindow* handle)
 
     _GLFWwindow* window = (_GLFWwindow*) handle;
     assert(window != NULL);
-
-    if (!window->sdl3.sdl_window) {
-        // Deferred metal window creation
-        set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
-        set_SDL_flag(true, SDL_WINDOW_METAL, window);
-        set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
-        window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->width, window->sdl3.sdl_window_flags);
-    }
 
     id cocoa_window = glfwGetCocoaWindow(handle);
     if (cocoa_window) {
