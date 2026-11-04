@@ -668,7 +668,7 @@ void _glfwPollEventsSDL3(void)
                 _glfwInputWindowFocus(glfw_window, GLFW_TRUE);
                 break;
             case SDL_EVENT_WINDOW_FOCUS_LOST:
-                if (glfw_window->autoIconify) _glfwIconifyWindowSDL3(glfw_window);
+                if (glfw_window->autoIconify && window_has_flags(glfw_window, SDL_WINDOW_FULLSCREEN)) _glfwIconifyWindowSDL3(glfw_window);
                 _glfwInputWindowFocus(glfw_window, GLFW_TRUE);
                 break;
             case SDL_EVENT_WINDOW_MOVED:
@@ -998,8 +998,6 @@ void _glfwPostEmptyEventSDL3(void)
 void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos)
 {
     float x, y;
-    // GLFW and SDL have the same thread safety rules here, main thread only.
-    // Documentation does not mention SDL_GetError() so don't check it.
     SDL_GetMouseState(&x, &y);
 
     if (xpos)
@@ -1018,8 +1016,7 @@ void _glfwSetCursorPosSDL3(_GLFWwindow* window, double x, double y)
      * Perhaps make this configurable, to swap between system and emulated cursor, because some devices act weird
      * and system cursor would be the workaround for those devices.
     */
-    // GLFW and SDL have the same thread safety rules here, main thread only.
-    // Documentation does not mention SDL_GetError() so don't check it.
+
     SDL_WarpMouseInWindow(window->sdl3.sdl_window, x, y);
 }
 
@@ -1096,8 +1093,6 @@ void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
     // SDL transfers to default cursor upon destruction of in-use cursor
     // This has been fully handled, we can safely destroy it now
 
-    // GLFW and SDL have the same thread safety rules here, main thread only.
-    // Documentation does not mention SDL_GetError() so don't check it.
     SDL_DestroyCursor(cursor->sdl3.sdl3_cursor);
 }
 
