@@ -151,6 +151,7 @@ GLFWAPI int glfwPlatformSupported(int platformID)
         platformID != GLFW_PLATFORM_COCOA &&
         platformID != GLFW_PLATFORM_WAYLAND &&
         platformID != GLFW_PLATFORM_X11 &&
+        platformID != GLFW_PLATFORM_SDL3 &&
         platformID != GLFW_PLATFORM_NULL)
     {
         _glfwInputError(GLFW_INVALID_ENUM, "Invalid platform ID 0x%08X", platformID);
@@ -182,6 +183,12 @@ GLFWAPI const char* glfwGetVersionString(void)
 #endif
 #if defined(_GLFW_WAYLAND)
         " Wayland"
+#endif
+#if defined(_GLFW_SDL3)
+        " Win32 WGL"
+        " Cocoa NSGL"
+        " Wayland"
+        " SDL3"
 #endif
 #if defined(_GLFW_X11)
         " X11 GLX"

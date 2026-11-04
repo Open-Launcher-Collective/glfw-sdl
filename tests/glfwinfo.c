@@ -150,6 +150,8 @@ static const char* get_platform_name(int platform)
         return "Wayland";
     else if (platform == GLFW_PLATFORM_X11)
         return "X11";
+    else if (platform == GLFW_PLATFORM_SDL3)
+        return "SDL3";
     else if (platform == GLFW_PLATFORM_NULL)
         return "Null";
 
@@ -335,7 +337,8 @@ static void print_platform(void)
         GLFW_PLATFORM_COCOA,
         GLFW_PLATFORM_WAYLAND,
         GLFW_PLATFORM_X11,
-        GLFW_PLATFORM_NULL
+        GLFW_PLATFORM_NULL,
+        GLFW_PLATFORM_SDL3
     };
 
     printf("GLFW platform: %s\n", get_platform_name(glfwGetPlatform()));
