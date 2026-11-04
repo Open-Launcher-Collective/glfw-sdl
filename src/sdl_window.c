@@ -44,8 +44,7 @@ static _GLFWwindow* sdl_event_to_glfw_window(SDL_Event *event) {
     if (event->type >= SDL_EVENT_WINDOW_FIRST && event->type <= SDL_EVENT_WINDOW_LAST) {
         sdl_window = SDL_GetWindowFromID(event->window.windowID);
     }
-    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
-    if (event->type >= SDL_EVENT_KEY_DOWN && event->type <= SDL_EVENT_SCREEN_KEYBOARD_HIDDEN) {
+    if (event->type >= SDL_EVENT_KEY_DOWN && event->type <= SDL_EVENT_KEY_UP) {
         sdl_window = SDL_GetWindowFromID(event->key.windowID);
     }
     if (event->type == SDL_EVENT_TEXT_EDITING) {
@@ -54,11 +53,26 @@ static _GLFWwindow* sdl_event_to_glfw_window(SDL_Event *event) {
     if (event->type == SDL_EVENT_TEXT_INPUT) {
         sdl_window = SDL_GetWindowFromID(event->text.windowID);
     }
-    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
-    if (event->type >= SDL_EVENT_MOUSE_MOTION && event->type <= SDL_EVENT_MOUSE_REMOVED) {
+    if (event->type == SDL_EVENT_MOUSE_MOTION) {
+        sdl_window = SDL_GetWindowFromID(event->motion.windowID);
+    }
+    if (event->type >= SDL_EVENT_MOUSE_BUTTON_DOWN && event->type <= SDL_EVENT_MOUSE_BUTTON_UP) {
         sdl_window = SDL_GetWindowFromID(event->button.windowID);
     }
+    if (event->type == SDL_EVENT_MOUSE_WHEEL) {
+        sdl_window = SDL_GetWindowFromID(event->wheel.windowID);
+    }
+    // TODO: Update this to *FIRST/*LAST when SDL3.6 releases with the fixed headers
+    if (event->type >= SDL_EVENT_FINGER_DOWN && event->type <= SDL_EVENT_FINGER_CANCELED) {
+        sdl_window = SDL_GetWindowFromID(event->tfinger.windowID);
+    }
+    if (event->type >= SDL_EVENT_PINCH_BEGIN && event->type <= SDL_EVENT_PINCH_END) {
+        sdl_window = SDL_GetWindowFromID(event->pinch.windowID);
+    }
     if (event->type >= SDL_EVENT_DROP_FILE && event->type <= SDL_EVENT_DROP_POSITION) {
+        sdl_window = SDL_GetWindowFromID(event->drop.windowID);
+    }
+    if (event->type >= SDL_EVENT_RENDER_TARGETS_RESET && event->type <= SDL_EVENT_RENDER_DEVICE_LOST) {
         sdl_window = SDL_GetWindowFromID(event->drop.windowID);
     }
     if (_glfwSdlCheckError(sdl_window)) {
@@ -67,6 +81,7 @@ static _GLFWwindow* sdl_event_to_glfw_window(SDL_Event *event) {
         if (props) {
             void* result = SDL_GetPointerProperty(props, GLFW_SDL_WIN_PROP_NAME, NULL);
             _glfwSdlCheckError(result);
+            return result;
         }
     }
     return NULL;
@@ -895,21 +910,25 @@ void _glfwPollEventsSDL3(void)
                 break;
 
             case SDL_EVENT_JOYSTICK_ADDED: {
+                _glfwSdlCheckError(SDL_OpenJoystick(event.jdevice.which));
                 SDL_Joystick* joystick = SDL_GetJoystickFromID(event.jdevice.which);
-                SDL_GUID sdl_guide = SDL_GetJoystickGUID(joystick);
-                char guid[33]; // This magic number 33 is from _GLFWjoystick.guid[33]
-                SDL_GUIDToString(sdl_guide, guid, 33);
-                _GLFWjoystick* js = _glfwAllocJoystick(
-                    SDL_GetJoystickName(joystick),
-                    guid,
-                    SDL_GetNumJoystickAxes(joystick),
-                    SDL_GetNumJoystickButtons(joystick),
-                    SDL_GetNumJoystickHats(joystick));
-                SDL_SetPointerProperty(SDL_GetJoystickProperties(joystick), GLFW_SDL_JOY_PROP_NAME, js);
-                _glfwInputJoystick(js, GLFW_CONNECTED);
+                if (joystick) {
+                    SDL_GUID sdl_guide = SDL_GetJoystickGUID(joystick);
+                    char guid[33]; // This magic number 33 is from _GLFWjoystick.guid[33]
+                    SDL_GUIDToString(sdl_guide, guid, 33);
+                    _GLFWjoystick* js = _glfwAllocJoystick(
+                        SDL_GetJoystickName(joystick),
+                        guid,
+                        SDL_GetNumJoystickAxes(joystick),
+                        SDL_GetNumJoystickButtons(joystick),
+                        SDL_GetNumJoystickHats(joystick));
+                    SDL_SetPointerProperty(SDL_GetJoystickProperties(joystick), GLFW_SDL_JOY_PROP_NAME, js);
+                    js->sdl3.joy = joystick;
+                    _glfwInputJoystick(js, GLFW_CONNECTED);
+                }
                 break;
             }
-            case SDL_EVENT_JOYSTICK_REMOVED:
+            case SDL_EVENT_JOYSTICK_REMOVED: {
                 SDL_Joystick* joystick = SDL_GetJoystickFromID(event.jdevice.which);
                 if (joystick) {
                     _GLFWjoystick* js = SDL_GetPointerProperty(
@@ -917,11 +936,15 @@ void _glfwPollEventsSDL3(void)
                         GLFW_SDL_JOY_PROP_NAME,
                         NULL
                     );
-                    if (js) _glfwFreeJoystick(js);
+                    if (js) {
+                        _glfwFreeJoystick(js);
+                        js->sdl3.joy = NULL;
+                    }
+                    SDL_CloseJoystick(joystick);
                 }
                 break;
-
-            // Monitor notifications, will not work properly pre 3.4.20
+            }
+            // Monitor notifications, pre 3.4.20, these could be sent on startup
             case SDL_EVENT_DISPLAY_ADDED:
             case SDL_EVENT_DISPLAY_REMOVED:
             case SDL_EVENT_DISPLAY_MOVED:
@@ -929,14 +952,15 @@ void _glfwPollEventsSDL3(void)
             case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
             case SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED:
             case SDL_EVENT_DISPLAY_USABLE_BOUNDS_CHANGED: {
-                // How exhilarating.
+                // How exhilarating. This handles duplicates and everything, don't worry.
                 _glfwRefreshMonitorsSDL3();
             }
 
             default:
-                char buffer[1024];
-                SDL_GetEventDescription(&event, buffer, sizeof(buffer));
-                _glfwInputError(GLFW_FEATURE_UNIMPLEMENTED, "SDL: Event is unimplemented: %s ", buffer);
+                // // Debugging
+                // char buffer[1024];
+                // SDL_GetEventDescription(&event, buffer, sizeof(buffer));
+                // _glfwInputError(GLFW_FEATURE_UNIMPLEMENTED, "SDL: Event is unimplemented: %s ", buffer);
         }
     }
 }

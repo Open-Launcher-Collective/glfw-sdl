@@ -32,7 +32,7 @@
 //
 typedef struct _GLFWjoystickSDL3
 {
-    SDL_JoystickID* id;
+    SDL_Joystick* joy;
 } _GLFWjoystickSDL3;
 
 GLFWbool _glfwInitJoysticksSDL3(void);

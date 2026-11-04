@@ -44,26 +44,24 @@ void _glfwTerminateJoysticksSDL3(void)
 
 GLFWbool _glfwPollJoystickSDL3(_GLFWjoystick* js, int mode)
 {
-    SDL_Joystick* joystick = SDL_OpenJoystick(*js->sdl3.id);
-    if (!_glfwSdlCheckError(joystick)) return GLFW_FALSE;
     if (mode == _GLFW_POLL_PRESENCE) {
-        return GLFW_TRUE;
+        return SDL_JoystickConnected(js->sdl3.joy);
     }
     if (mode & _GLFW_POLL_AXES) {
         for (int i = 0; i < js->axisCount; i++) {
-            Sint16 value = SDL_GetJoystickAxis(joystick, i);
+            const Sint16 value = SDL_GetJoystickAxis(js->sdl3.joy, i);
             // Normalize Sint16 (-32768 to 32767) to GLFW float (-1.0f to 1.0f)
             js->axes[i] = (value < 0) ? (value / 32768.0f) : (value / 32767.0f);
         }
     }
     if (mode & _GLFW_POLL_BUTTONS) {
         for (int i = 0; i < js->buttonCount; i++) {
-            js->buttons[i] = SDL_GetJoystickButton(joystick, i) ? GLFW_PRESS : GLFW_RELEASE;
+            js->buttons[i] = SDL_GetJoystickButton(js->sdl3.joy, i) ? GLFW_PRESS : GLFW_RELEASE;
         }
 
         for (int i = 0; i < js->hatCount; i++) {
             // SDL and GLFW use the exact same bitmask values for hats
-            js->hats[i] = (unsigned char)SDL_GetJoystickHat(joystick, i);
+            js->hats[i] = (unsigned char)SDL_GetJoystickHat(js->sdl3.joy, i);
         }
     }
     return GLFW_TRUE;
