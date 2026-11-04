@@ -305,11 +305,11 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // visible handled post-window creation
     set_SDL_flag(!wndconfig->decorated, SDL_WINDOW_BORDERLESS, window); // inverted
     // focus handled post-window creation
-    // autoiconify must be handled as either watch or glfwpollevents or _glfwInputWindowFocus callback (trigger on keyboard focus)
+    // autoIconify handled in glfwPollEvents()
     // floating aka always-on-top handled post-window creation
     set_SDL_flag(wndconfig->maximized, SDL_WINDOW_MAXIMIZED, window);
     // centerCursor handled post-creation
-    // focusOnShow must be handled as either watch or glfwpollevents
+    // focusOnShow handled by GLFW calling _glfwFocusWindowSDL3 on glfwShowWindow(), no work needed here
     // TODO: mousePassthrough must be handled post-creation via SDL_SetWindowMousePassthrough (https://github.com/libsdl-org/SDL/pull/14561/changes)
     if (!wndconfig->scaleToMonitor) {
         _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
@@ -667,6 +667,7 @@ void _glfwPollEventsSDL3(void)
                 _glfwInputWindowFocus(glfw_window, GLFW_TRUE);
                 break;
             case SDL_EVENT_WINDOW_FOCUS_LOST:
+                if (glfw_window->autoIconify) _glfwIconifyWindowSDL3(glfw_window);
                 _glfwInputWindowFocus(glfw_window, GLFW_TRUE);
                 break;
             case SDL_EVENT_WINDOW_MOVED:
