@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+
 // Main-thread only
 static _GLFWwindow* sdl_to_glfw_window(SDL_Window *sdl_window) {
     _GLFWwindow* result = NULL;
@@ -372,7 +373,7 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     }
     memcpy(window->sdl3.glfw_wndconfig, wndconfig, sizeof(_GLFWwndconfig));
 
-    // Window creation is deferred due to some window attributes only being settable when we
+    // Window creation is deferred for Vulkan and Metal due to some window attributes only being settable when we
     // absolutely know we are GL, VK, or Metal.
     switch (ctxconfig->client) {
         case GLFW_OPENGL_API:
@@ -405,7 +406,7 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
             break;
         case GLFW_NO_API:
             // Check _glfwCreateWindowSurfaceSDL3 for Vulkan window creation
-            // Assume Metal right here, unset the Metal flag at vulkan window creation
+            // Check glfwGetCocoaWindow(), the one in this file, for Metal
             set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
             set_SDL_flag(true, SDL_WINDOW_METAL, window);
             set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
@@ -829,7 +830,7 @@ void _glfwPollEventsSDL3(void)
                     int length = (event.edit.length < 0) ? 0 : event.edit.length;
 
                     if (start > 0 && length > 0) {
-                        preedit->blockSizes[preedit->blockSizesCount++] == start;
+                        preedit->blockSizes[preedit->blockSizesCount++] = start;
                     }
 
                     preedit->focusedBlockIndex = preedit->blockSizesCount;
@@ -886,14 +887,42 @@ void _glfwPollEventsSDL3(void)
                 _glfwInputCursorEnter(glfw_window, event.type == SDL_EVENT_WINDOW_MOUSE_ENTER);
                 break;
             case SDL_EVENT_DROP_BEGIN:
-                glfw_window->sdl3.dropped.file_paths = 0;
-                glfw_window->sdl3.dropped.paths = 0;
+                glfw_window->sdl3.dropped.file_path_count = 0;
+                glfw_window->sdl3.dropped.file_buffer_count = 0;
                 break;
-            case SDL_EVENT_DROP_FILE:
+            case SDL_EVENT_DROP_FILE: {
+                char **paths = glfw_window->sdl3.dropped.file_paths;
+                int path_count = glfw_window->sdl3.dropped.file_path_count;
+                int buffer_count = glfw_window->sdl3.dropped.file_buffer_count;
 
-            case SDL_EVENT_DROP_COMPLETE:
-                _glfwInputDrop(glfw_window, dropped_count, dropped_paths);
+                if (buffer_count < path_count + 1) {
+                    // Double the buffer till we have enough
+                    while (buffer_count < path_count + 1) {
+                        buffer_count = (buffer_count == 0) ? 1 : buffer_count * 2;
+                    }
+                    paths = _glfw_realloc(paths, sizeof(char*) * buffer_count);
+                }
+                paths[path_count++] = _glfw_strdup(event.drop.data);
+
+                glfw_window->sdl3.dropped.file_paths = paths;
+                glfw_window->sdl3.dropped.file_path_count = path_count;
+                glfw_window->sdl3.dropped.file_buffer_count = buffer_count;
                 break;
+            }
+            case SDL_EVENT_DROP_COMPLETE: {
+                if (glfw_window->sdl3.dropped.file_paths && glfw_window->sdl3.dropped.file_paths)
+                    _glfwInputDrop(glfw_window,
+                        glfw_window->sdl3.dropped.file_path_count,
+                        (const char**) glfw_window->sdl3.dropped.file_paths);
+                break;
+            }
+            case SDL_EVENT_DROP_POSITION:
+                break;
+
+            case SDL_EVENT_JOYSTICK_ADDED:
+
+                _GLFWjoystick* js = _glfwAllocJoystick(name, guid, axisCount, buttonCount, hatCount);
+            case SDL_EVENT_JOYSTICK_REMOVED:
 
 
             // Monitor notifications
@@ -1138,5 +1167,116 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
     post_window_creation(window);
     return result;
 }
+
+//////////////////////////////////////////////////////////////////////////
+//////                        GLFW public API                       //////
+//////////////////////////////////////////////////////////////////////////
+
+
+/*! @brief Runs the GLFW character callbacks.
+ *
+ *  This function runs the character callback of the specified window.
+ *
+ *  See [glfwSetCharCallback](@ref glfwSetCharCallback) and
+ *  [glfwSetCharModsCallback](@ref glfwSetCharModsCallback) for more information.
+ *
+ *  The callback accepts only one character at a time. If a string with multiple characters
+ *  are sent. It will invoke the callback multiple times.
+ *
+ *
+ *  @param[in] window The window whose callback to set. Uses currently focused window if NULL.
+ *  @param[in] string UTF-8 encoded string to send to the callback. Must be null terminated.
+ *  @param[in] key_mods Bit field describing which [modifier keys](@ref mods) were.
+ *  @param[in] characterEvent Whether to also run the [charMods](@ref GLFWcharmodsfun) callback.
+ *
+ *  @sa @ref input_char
+ *
+ *  @since Added since OLC-3.5.1
+ *
+ *  @ingroup input
+ */
+GLFWAPI void invokeGlfwCharCallback(_GLFWwindow* window, const char* string, int key_mods, GLFWbool characterEvent) {
+
+    if (string && *string) {
+        _glfwInputChar(window,
+                       _glfwDecodeUTF8(&string),
+                       key_mods,
+                       characterEvent);
+    }
+}
+
+
+//////////////////////////////////////////////////////////////////////////
+//////                        GLFW native API                       //////
+//////////////////////////////////////////////////////////////////////////
+
+// Untested, please test
+#ifdef __APPLE__
+#include "cocoa_platform.h"
+#include "assert.h"
+#include <objc/message.h>
+#include <objc/runtime.h>
+GLFWAPI id glfwGetCocoaWindow(GLFWwindow* handle)
+{
+    _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+
+    if (_glfw.platform.platformID != GLFW_PLATFORM_SDL3)
+    {
+        _glfwInputError(GLFW_PLATFORM_UNAVAILABLE,
+                        "SDL: Platform not initialized");
+        return NULL;
+    }
+
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+
+    if (!window->sdl3.sdl_window) {
+        // Deferred metal window creation
+        set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
+        set_SDL_flag(true, SDL_WINDOW_METAL, window);
+        set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
+        window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->width, window->sdl3.sdl_window_flags);
+    }
+
+    return SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window->sdl3.sdl_window),
+        SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
+        NULL
+    );
+}
+
+GLFWAPI id glfwGetCocoaView(GLFWwindow* handle)
+{
+    _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+
+    if (_glfw.platform.platformID != GLFW_PLATFORM_SDL3)
+    {
+        _glfwInputError(GLFW_PLATFORM_UNAVAILABLE,
+                        "SDL: Platform not initialized");
+        return NULL;
+    }
+
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+
+    if (!window->sdl3.sdl_window) {
+        // Deferred metal window creation
+        set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
+        set_SDL_flag(true, SDL_WINDOW_METAL, window);
+        set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
+        window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->width, window->sdl3.sdl_window_flags);
+    }
+
+    id cocoa_window = glfwGetCocoaWindow(handle);
+    if (cocoa_window) {
+        // Deepseek wrote this, someone test it please
+        id (*msgSend)(id, SEL) = (void*)objc_msgSend;
+        SEL sel = sel_registerName("contentView");
+
+        return msgSend(cocoa_window, sel);
+    }
+    return NULL;
+}
+#endif // __APPLE__
 
 #endif // _GLFW_SDL3

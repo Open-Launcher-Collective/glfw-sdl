@@ -25,13 +25,14 @@
 //    distribution.
 //
 //========================================================================
-#define GLFW_SDL3_JOYSTICK_STATE _GLFWjoystickSDL3 sdl3js; // TODO: Remove if not needed, see platform.h sdl_platform.h and sdl_joystick.h for removal
+
+#define GLFW_SDL3_JOYSTICK_STATE _GLFWjoystickSDL3 sdl3;
 
 // SDL3 backend-specific joystick data
 //
 typedef struct _GLFWjoystickSDL3
 {
-
+    SDL_JoystickID* id;
 } _GLFWjoystickSDL3;
 
 GLFWbool _glfwInitJoysticksSDL3(void);

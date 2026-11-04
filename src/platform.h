@@ -90,7 +90,6 @@
  #define GLFW_GLX_LIBRARY_CONTEXT_STATE
 #endif
 
-// TODO: Remove if not needed, see platform.h sdl_platform.h and sdl_joystick.h for removal
 #if defined(_GLFW_SDL3)
  #include "sdl_platform.h"
 #else

@@ -26,14 +26,13 @@
 //    distribution.
 //
 //========================================================================
-// TODO: Remove if not needed, see platform.h sdl_platform.h and sdl_joystick.h for removal
 #define GLFW_SDL3_WINDOW_STATE          _GLFWwindowSDL3 sdl3;
 #define GLFW_SDL3_LIBRARY_WINDOW_STATE  _GLFWlibrarySDL3 sdl3;
 
 #define GLFW_SDL3_MONITOR_STATE         _GLFWmonitorSDL3 sdl3;
 #define GLFW_SDL3_CURSOR_STATE          _GLFWcursorSDL3 sdl3;
 
-#define GLFW_SDL_CONTEXT_STATE          _GLFWcontextSDL3 sdl3
+#define GLFW_SDL_CONTEXT_STATE          _GLFWcontextSDL3 sdl3;
 
 #define GLFW_SDL_WIN_PROP_NAME "GLFW_WINDOW"
 #define SDL_SUBSYSTEMS SDL_INIT_VIDEO | SDL_INIT_GAMEPAD
@@ -49,10 +48,10 @@ typedef struct _GLFWwindowSDL3
     _GLFWwndconfig* glfw_wndconfig; // Needed cause we defer window creation for Vulkan and Metal support
     bool was_minimized;
     bool was_maximized;
-    struct {
+    struct dropped {
         char **file_paths;
-        int file_count;
-        int file_capacity;
+        int file_path_count;
+        int file_buffer_count;
     } dropped;
 } _GLFWwindowSDL3;
 

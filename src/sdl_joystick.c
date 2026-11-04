@@ -28,28 +28,30 @@
 
 #include "internal.h"
 
-
 //////////////////////////////////////////////////////////////////////////
 //////                       GLFW platform API                      //////
 //////////////////////////////////////////////////////////////////////////
 
 GLFWbool _glfwInitJoysticksSDL3(void)
 {
-    return GLFW_TRUE;
+    return SDL_Init(SDL_INIT_GAMEPAD);
 }
 
 void _glfwTerminateJoysticksSDL3(void)
 {
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
 GLFWbool _glfwPollJoystickSDL3(_GLFWjoystick* js, int mode)
 {
-    return GLFW_FALSE;
+    SDL_Gamepad* gamepad = SDL_OpenGamepad(*js->sdl3.id);
+    if (!_glfwSdlCheckError(gamepad)) return GLFW_FALSE;
+
 }
 
 const char* _glfwGetMappingNameSDL3(void)
 {
-    return "";
+    return "SDL3";
 }
 
 void _glfwUpdateGamepadGUIDSDL3(char* guid)
