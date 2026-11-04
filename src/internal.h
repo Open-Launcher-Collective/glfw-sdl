@@ -1048,7 +1048,7 @@ void _glfwFreeJoystick(_GLFWjoystick* js);
 void _glfwCenterCursorInContentArea(_GLFWwindow* window);
 
 #if defined (_GLFW_SDL3)
-GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
+GLFWbool _glfwCreateWindowAndContextSDL(_GLFWwindow* window,
                                const _GLFWwndconfig* wndconfig,
                                const _GLFWctxconfig* ctxconfig,
                                const _GLFWfbconfig* fbconfig);

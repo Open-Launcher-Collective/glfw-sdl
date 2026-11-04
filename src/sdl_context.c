@@ -66,7 +66,7 @@ static void destroyContextSDL(_GLFWwindow * window) {
     _glfwSdlCheckError(SDL_GL_DestroyContext(window->context.sdl3.context));
 }
 
-GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
+GLFWbool _glfwCreateWindowAndContextSDL(_GLFWwindow* window,
                                const _GLFWwndconfig* wndconfig,
                                const _GLFWctxconfig* ctxconfig,
                                const _GLFWfbconfig* fbconfig)

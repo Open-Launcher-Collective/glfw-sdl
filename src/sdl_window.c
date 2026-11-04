@@ -328,40 +328,40 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     }
     memcpy(window->sdl3.glfw_wndconfig, wndconfig, sizeof(_GLFWwndconfig));
 
-    switch (ctxconfig->client) {
-        case GLFW_OPENGL_API:
-        case GLFW_OPENGL_ES_API:
-            set_SDL_flag(true, SDL_WINDOW_OPENGL, window);
-            if (ctxconfig->source == GLFW_OSMESA_CONTEXT_API) {
-                // This is a GLFW specific feature, I don't see why it shouldn't work here.
-                if (!_glfwInitOSMesa())
-                    return GLFW_FALSE;
-                if (!_glfwCreateContextOSMesa(window, ctxconfig, fbconfig))
-                    return GLFW_FALSE;
-            } else {
-                // This is shady, this needs testing for stability
-                if (ctxconfig->source == GLFW_EGL_CONTEXT_API) {
-                    SDL_QuitSubSystem(SDL_INIT_VIDEO);
-                    SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
-                    SDL_Init(SDL_INIT_VIDEO);
-                    // Resync monitor state
-                    _glfwRefreshMonitorsSDL3();
-                }
-                set_SDL_flag(true, SDL_WINDOW_OPENGL, window);
-                _glfwCreateGLWindowSDL(window, wndconfig, ctxconfig, fbconfig);
-            }
-            break;
-        case GLFW_NO_API:
-            // VK/Metal should work just fine here. If it's VK, it'll call _glfwCreateWindowSurfaceSDL3
-            // If it's Metal, it'll just go straight to Metal. Needs testing if bypassing SDL like this is fine.
-            window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, window->sdl3.sdl_window_flags);
-            if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
-            break;
-        default:;
-    }
-    if (!_glfwRefreshContextAttribs(window, ctxconfig)) {
-        SDL_DestroyWindow(window->sdl3.sdl_window);
-        return GLFW_FALSE;
+    if (ctxconfig->client != GLFW_NO_API)
+    {
+        set_SDL_flag(true, SDL_WINDOW_OPENGL, window);
+        set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
+        set_SDL_flag(false, SDL_WINDOW_METAL, window);
+        if (ctxconfig->source == GLFW_NATIVE_CONTEXT_API)
+        {
+          // Already SDL's default behaviour
+        }
+        else if (ctxconfig->source == GLFW_EGL_CONTEXT_API)
+        {
+            // A bit shady, should work tho
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+            SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
+            SDL_Init(SDL_INIT_VIDEO);
+            // Resync monitor state
+            _glfwRefreshMonitorsSDL3();
+        }
+        else if (ctxconfig->source == GLFW_OSMESA_CONTEXT_API)
+        {
+            // This is a GLFW specific feature, I don't see why it shouldn't work here.
+            if (!_glfwInitOSMesa())
+                return GLFW_FALSE;
+            if (!_glfwCreateContextOSMesa(window, ctxconfig, fbconfig))
+                return GLFW_FALSE;
+        }
+        // Window creation. SDL needs you to define GL at boot for OpenGL specifically.
+        _glfwCreateWindowAndContextSDL(window, wndconfig, ctxconfig, fbconfig);
+        if (!_glfwRefreshContextAttribs(window, ctxconfig))
+            return GLFW_FALSE;
+    } else {
+        // Also window creation. Should work for Vulkan/Metal.
+        window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, window->sdl3.sdl_window_flags);
+        if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
     }
 
     // Save the GLFWWindow for use elsewhere
