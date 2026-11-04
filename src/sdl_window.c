@@ -354,16 +354,15 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // autoiconify must be handled as either watch or glfwpollevents or _glfwInputWindowFocus callback (trigger on keyboard focus)
     // floating aka always-on-top handled post-window creation
     set_SDL_flag(wndconfig->maximized, SDL_WINDOW_MAXIMIZED, window);
-    // centerCursor handled post-creation via SDL_WarpMouseInWindow (requires sdl fork or at least hook for android)
+    // centerCursor handled post-creation
     // focusOnShow must be handled as either watch or glfwpollevents
     // TODO: mousePassthrough must be handled post-creation via SDL_SetWindowMousePassthrough (https://github.com/libsdl-org/SDL/pull/14561/changes)
-    // scaleToMonitor == false must be handled via event SDL_EVENT_WINDOW_DISPLAY_CHANGED, this is documented to be Win
-    // and X11 only, not worth supporting, setting this to false is stupid, why is it the GLFW default anyway?
-    set_SDL_flag(wndconfig->scaleFramebuffer, SDL_WINDOW_HIGH_PIXEL_DENSITY, window);
-    // now to finish translation for the scaleFramebuffer, SDL_GetWindowSizeInPixels for _glfwGetFrameBufferSizeSDL3
-    // and SDL_GetWindowSize for _glfwGetWindowSizeSDL3 (its 1:1 mapping omg)
-    // then add handling for SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED to finish
-    // softFullscreen handled post-window creation as part of exclusive fullscreen code
+    if (!wndconfig->scaleToMonitor) {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+            "SDL: GLFW_SCALE_TO_MONITOR = false not supported. "
+            "Assume this is enabled (SDL3 default behaviour).");
+    }
+    set_SDL_flag(wndconfig->scaleFramebuffer, SDL_WINDOW_HIGH_PIXEL_DENSITY, window);  // Further handled by glfwPollEvents using window_has_hidpi.
 
     // Needed for deferred window creation. fbconfig is provided via videoMode.
     window->sdl3.glfw_wndconfig = _glfw_calloc(1, sizeof(_GLFWwndconfig));
@@ -385,8 +384,6 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                     return GLFW_FALSE;
                 if (!_glfwCreateContextOSMesa(window, ctxconfig, fbconfig))
                     return GLFW_FALSE;
-                window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, window->sdl3.sdl_window_flags);
-                if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
             } else {
                 // This is shady, this needs testing for stability
                 if (ctxconfig->source == GLFW_EGL_CONTEXT_API) {
@@ -400,18 +397,17 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                 set_SDL_flag(false, SDL_WINDOW_METAL, window);
                 set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
                 _glfwCreateGLWindowSDL(window, wndconfig, ctxconfig, fbconfig);
-                if (!_glfwRefreshContextAttribs(window, ctxconfig))
-                    return GLFW_FALSE;
             }
             break;
         case GLFW_NO_API:
             // Check _glfwCreateWindowSurfaceSDL3 for Vulkan window creation
             // Check glfwGetCocoaWindow(), the one in this file, for Metal
-            set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
-            set_SDL_flag(true, SDL_WINDOW_METAL, window);
-            set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
             break;
         default:;
+    }
+    if (!_glfwRefreshContextAttribs(window, ctxconfig)) {
+        SDL_DestroyWindow(window->sdl3.sdl_window);
+        return GLFW_FALSE;
     }
 
     // Save the GLFWWindow for use elsewhere
@@ -909,13 +905,12 @@ void _glfwPollEventsSDL3(void)
                 glfw_window->sdl3.dropped.file_buffer_count = buffer_count;
                 break;
             }
-            case SDL_EVENT_DROP_COMPLETE: {
+            case SDL_EVENT_DROP_COMPLETE:
                 if (glfw_window->sdl3.dropped.file_paths && glfw_window->sdl3.dropped.file_paths)
                     _glfwInputDrop(glfw_window,
                         glfw_window->sdl3.dropped.file_path_count,
                         (const char**) glfw_window->sdl3.dropped.file_paths);
                 break;
-            }
             case SDL_EVENT_DROP_POSITION:
                 break;
 
@@ -1093,7 +1088,8 @@ void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
 
 void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor)
 {
-
+    // FIXME: MUST HANDLE WINDOW ARGUMENT VIA WINDOW_ENTER/LEAVE EVENTS
+    SDL_SetCursor(cursor->sdl3.sdl3_cursor);
 }
 
 void _glfwSetClipboardStringSDL3(const char* string)
@@ -1182,12 +1178,18 @@ VkResult _glfwCreateWindowSurfaceSDL3(VkInstance instance,
                                       const VkAllocationCallbacks* allocator,
                                       VkSurfaceKHR* surface)
 {
-    // Deferred vulkan window creation
-    set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
-    set_SDL_flag(false, SDL_WINDOW_METAL, window);
-    set_SDL_flag(true, SDL_WINDOW_VULKAN, window);
-    window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->width, window->sdl3.sdl_window_flags);
-    if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
+    if (!window->sdl3.sdl_window) {
+        // Deferred vulkan window creation
+        set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
+        set_SDL_flag(false, SDL_WINDOW_METAL, window);
+        set_SDL_flag(true, SDL_WINDOW_VULKAN, window);
+        window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->width, window->sdl3.sdl_window_flags);
+        if (!_glfwSdlCheckError(window->sdl3.sdl_window)) {
+            printf("glfwCreateWindowSurface -> SDL_CreateWindow failed: %s\n", SDL_GetError());
+            SDL_DestroyWindow(window->sdl3.sdl_window);
+            return VK_ERROR_INITIALIZATION_FAILED;
+        }
+    }
     // Due to limitations in SDL API, we have to do this jank. SDL_GetError() will contain the details
     // We can't make this work non-jankily, we will have to break documentation/spec and just print error to stdout
     VkResult result = _glfwSdlCheckError(SDL_Vulkan_CreateSurface(window->sdl3.sdl_window, instance, allocator, surface))
@@ -1265,7 +1267,12 @@ GLFWAPI id glfwGetCocoaWindow(GLFWwindow* handle)
         set_SDL_flag(false, SDL_WINDOW_OPENGL, window);
         set_SDL_flag(true, SDL_WINDOW_METAL, window);
         set_SDL_flag(false, SDL_WINDOW_VULKAN, window);
-        window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->width, window->sdl3.sdl_window_flags);
+        window->sdl3.sdl_window = SDL_CreateWindow(window->title, window->sdl3.glfw_wndconfig->width, window->sdl3.glfw_wndconfig->height, window->sdl3.sdl_window_flags);
+        if (!_glfwSdlCheckError(window->sdl3.sdl_window)) {
+            SDL_DestroyWindow(window->sdl3.sdl_window);
+            return NULL;
+        }
+        post_window_creation(window);
     }
 
     return SDL_GetPointerProperty(

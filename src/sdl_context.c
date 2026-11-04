@@ -126,7 +126,7 @@ GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
             "SDL: GLFW_AUX_BUFFERS are unsupported.");
     }
 
-    // Deferred OpenGL window creation
+    // OpenGL window creation
     window->sdl3.sdl_window = SDL_CreateWindow(window->title, wndconfig->width, wndconfig->height, window->sdl3.sdl_window_flags);
     if (!_glfwSdlCheckError(window->sdl3.sdl_window)) return GLFW_FALSE;
 
@@ -152,7 +152,7 @@ GLFWbool _glfwCreateGLWindowSDL(_GLFWwindow* window,
         (PFN_eglGetCurrentContext) SDL_EGL_GetProcAddress("eglGetCurrentContext");
     if (p_eglGetCurrentContext)
         window->context.egl.handle = p_eglGetCurrentContext();
-    // window->context.egl.client = egl dylib handle. We don't need this, it's used only by egl_context.c
+    // window->context.egl.client = egl dylib handle. We don't need this, it's used only by egl_context.c privately
 
     return GLFW_TRUE;
 }
