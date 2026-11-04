@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 // Main-thread only
 static _GLFWwindow* sdl_event_to_glfw_window(SDL_Event *event) {
@@ -871,9 +872,18 @@ void _glfwPollEventsSDL3(void)
                     event.button.down,
                     sdl_to_glfw_keymod(SDL_GetModState()));
                 break;
-            case SDL_EVENT_MOUSE_MOTION:
-                _glfwInputCursorPos(glfw_window, event.motion.x, event.motion.y);
+            case SDL_EVENT_MOUSE_MOTION: {
+                double x = event.motion.x;
+                double y = event.motion.y;
+                // Imitate Windows/X11 limitations, this is for anti-cheats (like Hypixel Watchdog in the past)
+                // expecting ints incorrectly (macs have proper precision for example)
+                if (getenv("GLFWSDL_FLOOR_CURSOR_POSITION_ON_CURSORPOS_CALLBACK_LIKE_WINDOWS_DOES_JOHN_HYPIXEL")) {
+                    x = floor(x);
+                    y = floor(y);
+                }
+                _glfwInputCursorPos(glfw_window, x, y);
                 break;
+            }
             case SDL_EVENT_WINDOW_MOUSE_ENTER:
             case SDL_EVENT_WINDOW_MOUSE_LEAVE:
                 _glfwInputCursorEnter(glfw_window, event.type == SDL_EVENT_WINDOW_MOUSE_ENTER);
