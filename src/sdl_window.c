@@ -306,7 +306,8 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // visible handled post-window creation
     set_SDL_flag(!wndconfig->decorated, SDL_WINDOW_BORDERLESS, window); // inverted
     // focus handled post-window creation
-    // autoIconify handled in glfwPollEvents()
+    // autoIconify handled in glfwPollEvents() as SDL's SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS is global, not per-window
+    SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0"); // Disable as we manually handle it
     // floating aka always-on-top handled post-window creation
     set_SDL_flag(wndconfig->maximized, SDL_WINDOW_MAXIMIZED, window);
     // centerCursor handled post-creation
