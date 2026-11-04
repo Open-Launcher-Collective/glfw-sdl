@@ -670,7 +670,7 @@ void _glfwPollEventsSDL3(void)
                 break;
             case SDL_EVENT_WINDOW_FOCUS_LOST:
                 if (glfw_window->autoIconify && window_has_flags(glfw_window, SDL_WINDOW_FULLSCREEN)) _glfwIconifyWindowSDL3(glfw_window);
-                _glfwInputWindowFocus(glfw_window, GLFW_TRUE);
+                _glfwInputWindowFocus(glfw_window, GLFW_FALSE);
                 break;
             case SDL_EVENT_WINDOW_MOVED:
                 _glfwInputWindowPos(glfw_window, event.window.data1, event.window.data2);
