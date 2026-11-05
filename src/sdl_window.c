@@ -515,13 +515,18 @@ void _glfwSetWindowSizeLimitsSDL3(_GLFWwindow* window,
                                   int minwidth, int minheight,
                                   int maxwidth, int maxheight)
 {
-    _glfwSdlCheckError(SDL_SetWindowMinimumSize(window->sdl3.sdl_window, minwidth, minheight));
-    _glfwSdlCheckError(SDL_SetWindowMaximumSize(window->sdl3.sdl_window, maxwidth, maxheight));
+    int minW = minwidth == GLFW_DONT_CARE ? 0 : minwidth;
+    int minH = minheight == GLFW_DONT_CARE ? 0 : minwidth;
+    int maxW = maxwidth == GLFW_DONT_CARE ? 0 : maxwidth;
+    int maxH = maxheight == GLFW_DONT_CARE ? 0 : maxwidth;
+    _glfwSdlCheckError(SDL_SetWindowMinimumSize(window->sdl3.sdl_window, minW, minH));
+    _glfwSdlCheckError(SDL_SetWindowMaximumSize(window->sdl3.sdl_window, maxW, maxH));
 }
 
-void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int n, int d)
+void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int numer, int denom)
 {
-
+    int n = numer == GLFW_DONT_CARE ? 0 : numer;
+    int d = denom == GLFW_DONT_CARE ? 0 : denom;
     _glfwSdlCheckError(SDL_SetWindowAspectRatio(window->sdl3.sdl_window, (float) n/d, (float) n/d));
 }
 

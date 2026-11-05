@@ -117,7 +117,7 @@ void _glfwSetWindowPosSDL3(_GLFWwindow* window, int xpos, int ypos);
 void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height);
 void _glfwSetWindowSizeSDL3(_GLFWwindow* window, int width, int height);
 void _glfwSetWindowSizeLimitsSDL3(_GLFWwindow* window, int minwidth, int minheight, int maxwidth, int maxheight);
-void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int n, int d);
+void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int numer, int denom);
 void _glfwGetFramebufferSizeSDL3(_GLFWwindow* window, int* width, int* height);
 void _glfwGetWindowFrameSizeSDL3(_GLFWwindow* window, int* left, int* top, int* right, int* bottom);
 void _glfwGetWindowContentScaleSDL3(_GLFWwindow* window, float* xscale, float* yscale);
