@@ -97,7 +97,7 @@
  #define GLFW_SDL3_MONITOR_STATE
  #define GLFW_SDL3_CURSOR_STATE
  #define GLFW_SDL3_LIBRARY_WINDOW_STATE
- #define GLFW_SDL3_JOYSTICK_STATE
+ #define GLFW_SDL_CONTEXT_STATE
 #endif
 
 #include "null_joystick.h"
@@ -122,6 +122,8 @@
 
 #if defined(_GLFW_SDL3)
  #include "sdl_joystick.h"
+#else
+ #define GLFW_SDL3_JOYSTICK_STATE
 #endif
 
 #if defined(GLFW_BUILD_LINUX_JOYSTICK)
