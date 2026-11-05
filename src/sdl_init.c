@@ -287,6 +287,7 @@ int _glfwInitSDL3(void)
         _glfw.sdl3.scancodes[keycode] = scancode;
     }
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "candidates, composition");
+    SDL_SetMainReady();
     _glfwSdlCheckError(SDL_Init(SDL_SUBSYSTEMS));
 
     _glfwInitMonitorsSDL3();

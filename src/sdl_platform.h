@@ -38,6 +38,7 @@
 #define GLFW_SDL_JOY_PROP_NAME "GLFW_JOYSTICK"
 #define SDL_SUBSYSTEMS SDL_INIT_VIDEO | SDL_INIT_GAMEPAD
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 
 // SDL3-specific per-window data
 //
