@@ -41,7 +41,7 @@
 #define GLFW_EXPOSE_NATIVE_EGL
 #define GLFW_EXPOSE_NATIVE_OSMESA
 
-#if defined(_GLFW_WIN32)
+#if defined(_WIN32)
  #include "win32_platform.h"
  #define GLFW_EXPOSE_NATIVE_WIN32
  #define GLFW_EXPOSE_NATIVE_WGL
@@ -97,7 +97,7 @@
  #define GLFW_SDL3_MONITOR_STATE
  #define GLFW_SDL3_CURSOR_STATE
  #define GLFW_SDL3_LIBRARY_WINDOW_STATE
- #define GLFW_SDL3_JOYSTICK_STATE
+ #define GLFW_SDL_CONTEXT_STATE
 #endif
 
 #include "null_joystick.h"
@@ -122,6 +122,8 @@
 
 #if defined(_GLFW_SDL3)
  #include "sdl_joystick.h"
+#else
+ #define GLFW_SDL3_JOYSTICK_STATE
 #endif
 
 #if defined(GLFW_BUILD_LINUX_JOYSTICK)
@@ -174,20 +176,10 @@
         GLFW_COCOA_LIBRARY_JOYSTICK_STATE \
         GLFW_LINUX_LIBRARY_JOYSTICK_STATE
 
-#if defined(_GLFW_SDL3)
-#define GLFW_PLATFORM_CONTEXT_STATE \
-        GLFW_WGL_CONTEXT_STATE \
-        GLFW_NSGL_CONTEXT_STATE \
-        GLFW_GLX_CONTEXT_STATE \
-        GLFW_SDL_CONTEXT_STATE
-#else
 #define GLFW_PLATFORM_CONTEXT_STATE \
         GLFW_WGL_CONTEXT_STATE \
         GLFW_NSGL_CONTEXT_STATE \
         GLFW_GLX_CONTEXT_STATE
-#endif
-
-
 
 #define GLFW_PLATFORM_LIBRARY_CONTEXT_STATE \
         GLFW_WGL_LIBRARY_CONTEXT_STATE \

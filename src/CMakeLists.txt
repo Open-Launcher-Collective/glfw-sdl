@@ -14,7 +14,7 @@ if (APPLE)
                                 posix_module.c posix_thread.c)
 elseif (WIN32)
     target_sources(glfw PRIVATE win32_time.h win32_thread.h win32_module.c
-                                win32_time.c win32_thread.c)
+                                win32_time.c win32_thread.c win32_init.c)
 else()
     target_sources(glfw PRIVATE posix_time.h posix_thread.h posix_module.c
                                 posix_time.c posix_thread.c)
@@ -70,9 +70,6 @@ if (GLFW_BUILD_SDL3)
                                 sdl_monitor.c sdl_window.c
                                 sdl_joystick.h sdl_joystick.c
                                 sdl_context.c)
-    if (WIN32)
-        target_sources(glfw PRIVATE win32_init.c)
-    endif()
 endif()
 
 if (GLFW_BUILD_WAYLAND)
