@@ -990,7 +990,14 @@ void _glfwWaitEventsSDL3(void)
 
 void _glfwWaitEventsTimeoutSDL3(double timeout)
 {
-    if (!SDL_WaitEventTimeout(NULL, timeout)) return; // False means timeout. There are no events queued in this case.
+    // NOTE: Inconsistent behaviour with X11/Wayland backends. Not sure why.
+    // Possibly related https://github.com/libsdl-org/SDL/issues/14811
+
+    // GLFW timeout is in seconds; SDL expects milliseconds.
+    Sint32 timeout_ms = (Sint32)(timeout * 1000.0);
+    if (timeout_ms < 0) timeout_ms = 0;
+
+    SDL_WaitEventTimeout(NULL, timeout); // Blocking till event found or timeout.
     _glfwPollEventsSDL3(); // Consume all events, as needed by GLFW spec
 }
 
