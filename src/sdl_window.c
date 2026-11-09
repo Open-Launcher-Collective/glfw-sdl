@@ -314,9 +314,11 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // focusOnShow handled by GLFW calling _glfwFocusWindowSDL3 on glfwShowWindow(), no work needed here
     // TODO: mousePassthrough must be handled post-creation via SDL_SetWindowMousePassthrough (https://github.com/libsdl-org/SDL/pull/14561/changes)
     if (!wndconfig->scaleToMonitor) {
+#ifndef __ANDROID__
         _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
             "SDL: GLFW_SCALE_TO_MONITOR = false not supported. "
             "Assume this is enabled (SDL3 default behaviour).");
+#endif
     }
     set_SDL_flag(wndconfig->scaleFramebuffer, SDL_WINDOW_HIGH_PIXEL_DENSITY, window);  // Further handled by glfwPollEvents using window_has_hidpi.
 
@@ -355,7 +357,8 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
                 return GLFW_FALSE;
         }
         // Window creation. SDL needs you to define GL at boot for OpenGL specifically.
-        _glfwCreateWindowAndContextSDL(window, wndconfig, ctxconfig, fbconfig);
+        if (!_glfwCreateWindowAndContextSDL(window, wndconfig, ctxconfig, fbconfig))
+            return GLFW_FALSE;
         if (!_glfwRefreshContextAttribs(window, ctxconfig))
             return GLFW_FALSE;
     } else {
@@ -433,9 +436,11 @@ void _glfwSetWindowTitleSDL3(_GLFWwindow* window, const char* title)
 
 void _glfwSetWindowIconSDL3(_GLFWwindow* window, int count, const GLFWimage* images)
 {
+#ifndef __ANDROID__
     SDL_Surface* icon = glfwImageToSDLSurface(images, SDL_PIXELFORMAT_RGBA32);
     _glfwSdlCheckError(SDL_SetWindowIcon(window->sdl3.sdl_window, icon));
     SDL_free(icon);
+#endif
 }
 
 void _glfwSetWindowMonitorSDL3(_GLFWwindow* window,
@@ -498,7 +503,9 @@ void _glfwGetWindowPosSDL3(_GLFWwindow* window, int* xpos, int* ypos)
 
 void _glfwSetWindowPosSDL3(_GLFWwindow* window, int xpos, int ypos)
 {
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowPosition(window->sdl3.sdl_window, xpos, ypos));
+#endif
 }
 
 void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height)
@@ -508,7 +515,9 @@ void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height)
 
 void _glfwSetWindowSizeSDL3(_GLFWwindow* window, int width, int height)
 {
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowSize(window->sdl3.sdl_window, width, height));
+#endif
 }
 
 void _glfwSetWindowSizeLimitsSDL3(_GLFWwindow* window,
@@ -594,7 +603,9 @@ void _glfwSetWindowDecoratedSDL3(_GLFWwindow* window, GLFWbool enabled)
 
 void _glfwSetWindowFloatingSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowAlwaysOnTop(window->sdl3.sdl_window, enabled));
+#endif
 }
 
 void _glfwSetWindowMousePassthroughSDL3(_GLFWwindow* window, GLFWbool enabled)
@@ -627,7 +638,9 @@ GLFWbool _glfwRawMouseMotionSupportedSDL3(void)
 
 void _glfwShowWindowSDL3(_GLFWwindow* window)
 {
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_ShowWindow(window->sdl3.sdl_window));
+#endif
 }
 
 void _glfwRequestWindowAttentionSDL3(_GLFWwindow* window)

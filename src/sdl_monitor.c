@@ -233,8 +233,16 @@ GLFWvidmode* _glfwGetVideoModesSDL3(_GLFWmonitor* monitor, int* found)
 {
     refresh_modes(monitor);
     if (!monitor->modes) {
-        *found = 0;
-        return NULL;
+        *found = 1;
+        GLFWvidmode* res = _glfw_calloc(1, sizeof(GLFWvidmode));
+        res->width = 1;
+        res->height = 1;
+        res->redBits = 8;
+        res->greenBits = 8;
+        res->blueBits = 8;
+        res->refreshRate = 60;
+
+        return res;
     }
     *found = monitor->modeCount;
     return monitor->modes;
