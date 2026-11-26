@@ -987,11 +987,12 @@ void _glfwPollEventsSDL3(void)
                 _glfwRefreshMonitorsSDL3();
             }
 
-            default:
-                // // Debugging
-                // char buffer[1024];
-                // SDL_GetEventDescription(&event, buffer, sizeof(buffer));
-                // _glfwInputError(GLFW_FEATURE_UNIMPLEMENTED, "SDL: Event is unimplemented: %s ", buffer);
+            default: {
+//                // Debugging
+//                char buffer[1024];
+//                SDL_GetEventDescription(&event, buffer, sizeof(buffer));
+//                _glfwInputError(GLFW_FEATURE_UNIMPLEMENTED, "SDL: Event is unimplemented: %s ", buffer);
+            }
         }
     }
 }
