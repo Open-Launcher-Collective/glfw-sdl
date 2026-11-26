@@ -905,8 +905,12 @@ void _glfwPollEventsSDL3(void)
                 break;
             }
             case SDL_EVENT_WINDOW_MOUSE_ENTER:
+                _glfwInputCursorEnter(glfw_window, true);
+                if (glfw_window->sdl3.window_cursor) SDL_SetCursor(glfw_window->sdl3.window_cursor->sdl3.sdl3_cursor);
+                break;
             case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-                _glfwInputCursorEnter(glfw_window, event.type == SDL_EVENT_WINDOW_MOUSE_ENTER);
+                _glfwInputCursorEnter(glfw_window, false);
+                SDL_SetCursor(SDL_GetDefaultCursor());
                 break;
             case SDL_EVENT_DROP_BEGIN:
                 glfw_window->sdl3.dropped.file_path_count = 0;
@@ -1025,6 +1029,8 @@ void _glfwPostEmptyEventSDL3(void)
 
 void _glfwGetCursorPosSDL3(_GLFWwindow* window, double* xpos, double* ypos)
 {
+    // If outside of our window don't return anything
+    if (_glfwSdlCheckError(SDL_GetMouseFocus() != window->sdl3.sdl_window)) return;
     float x, y;
     SDL_GetMouseState(&x, &y);
 
@@ -1088,28 +1094,27 @@ GLFWbool _glfwCreateCursorSDL3(_GLFWcursor* cursor,
 
 GLFWbool _glfwCreateStandardCursorSDL3(_GLFWcursor* cursor, int shape)
 {
-    switch (shape) {
-        case GLFW_ARROW_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_DEFAULT;
-        case GLFW_IBEAM_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_TEXT;
-        case GLFW_CROSSHAIR_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_CROSSHAIR;
-        case GLFW_POINTING_HAND_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_POINTER;
-        case GLFW_RESIZE_EW_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_EW_RESIZE;
-        case GLFW_RESIZE_NS_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_NS_RESIZE;
-        case GLFW_RESIZE_NWSE_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_NWSE_RESIZE;
-        case GLFW_RESIZE_NESW_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_NESW_RESIZE;
-        case GLFW_RESIZE_ALL_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_MOVE;
-        case GLFW_NOT_ALLOWED_CURSOR:
-            shape = SDL_SYSTEM_CURSOR_NOT_ALLOWED;
-        default:; // shape guaranteed to be valid
+
+    if (shape == GLFW_ARROW_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_DEFAULT;
+    } else if (shape == GLFW_IBEAM_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_TEXT;
+    } else if (shape == GLFW_CROSSHAIR_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_CROSSHAIR;
+    } else if (shape == GLFW_POINTING_HAND_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_POINTER;
+    } else if (shape == GLFW_RESIZE_EW_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_EW_RESIZE;
+    } else if (shape == GLFW_RESIZE_NS_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_NS_RESIZE;
+    } else if (shape == GLFW_RESIZE_NWSE_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_NWSE_RESIZE;
+    } else if (shape == GLFW_RESIZE_NESW_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_NESW_RESIZE;
+    } else if (shape == GLFW_RESIZE_ALL_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_MOVE;
+    } else if (shape == GLFW_NOT_ALLOWED_CURSOR) {
+        shape = SDL_SYSTEM_CURSOR_NOT_ALLOWED;
     }
     cursor->sdl3.sdl3_cursor = SDL_CreateSystemCursor(shape);
     return _glfwSdlCheckError(cursor->sdl3.sdl3_cursor);
@@ -1126,7 +1131,8 @@ void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
 
 void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor)
 {
-    // FIXME: MUST HANDLE WINDOW ARGUMENT VIA WINDOW_ENTER/LEAVE EVENTS
+    // Handled in MOUSE_ENTER/MOUSE_LEAVE events
+    window->sdl3.window_cursor = cursor;
     SDL_SetCursor(cursor->sdl3.sdl3_cursor);
 }
 

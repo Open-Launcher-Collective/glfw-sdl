@@ -49,6 +49,7 @@ typedef struct _GLFWwindowSDL3
     SDL_WindowFlags sdl_window_flags;
     // Incomplete copy, missing title.
     _GLFWwndconfig* glfw_wndconfig; // Needed cause we defer window creation for Vulkan and Metal support
+    _GLFWcursor* window_cursor; // Needed cause SDL cursors are global rather than window specific
     bool was_minimized;
     bool was_maximized;
     struct dropped {
