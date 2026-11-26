@@ -75,6 +75,18 @@ static void refresh_modes(_GLFWmonitor *monitor) {
         }
         if (monitor->sdl3.sdl_display_modes) SDL_free(monitor->sdl3.sdl_display_modes);
         monitor->sdl3.sdl_display_modes = sdl_modes;
+    } else if (!monitor->modes) {
+        // FIXME: Use placeholder, prevents crashes, very wrong. Please troubleshoot and remove this hack.
+        GLFWvidmode* res = _glfw_calloc(1, sizeof(GLFWvidmode));
+        res->width = 1;
+        res->height = 1;
+        res->redBits = 8;
+        res->greenBits = 8;
+        res->blueBits = 8;
+        res->refreshRate = 60;
+
+        monitor->modeCount = 1;
+        monitor->modes = res;
     }
 }
 
@@ -232,18 +244,6 @@ void _glfwGetMonitorWorkareaSDL3(_GLFWmonitor* monitor,
 GLFWvidmode* _glfwGetVideoModesSDL3(_GLFWmonitor* monitor, int* found)
 {
     refresh_modes(monitor);
-    if (!monitor->modes) {
-        *found = 1;
-        GLFWvidmode* res = _glfw_calloc(1, sizeof(GLFWvidmode));
-        res->width = 1;
-        res->height = 1;
-        res->redBits = 8;
-        res->greenBits = 8;
-        res->blueBits = 8;
-        res->refreshRate = 60;
-
-        return res;
-    }
     *found = monitor->modeCount;
     return monitor->modes;
 }
