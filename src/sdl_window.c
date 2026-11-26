@@ -314,11 +314,9 @@ GLFWbool _glfwCreateWindowSDL3(_GLFWwindow* window,
     // focusOnShow handled by GLFW calling _glfwFocusWindowSDL3 on glfwShowWindow(), no work needed here
     // TODO: mousePassthrough must be handled post-creation via SDL_SetWindowMousePassthrough (https://github.com/libsdl-org/SDL/pull/14561/changes)
     if (!wndconfig->scaleToMonitor) {
-#ifndef __ANDROID__
         _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
             "SDL: GLFW_SCALE_TO_MONITOR = false not supported. "
             "Assume this is enabled (SDL3 default behaviour).");
-#endif
     }
     set_SDL_flag(wndconfig->scaleFramebuffer, SDL_WINDOW_HIGH_PIXEL_DENSITY, window);  // Further handled by glfwPollEvents using window_has_hidpi.
 
@@ -436,6 +434,7 @@ void _glfwSetWindowTitleSDL3(_GLFWwindow* window, const char* title)
 
 void _glfwSetWindowIconSDL3(_GLFWwindow* window, int count, const GLFWimage* images)
 {
+// FIXME: Possible on android to edit task icon via ActivityManager.TaskDescription, remove ifndef when multwindow support is added
 #ifndef __ANDROID__
     SDL_Surface* icon = glfwImageToSDLSurface(images, SDL_PIXELFORMAT_RGBA32);
     _glfwSdlCheckError(SDL_SetWindowIcon(window->sdl3.sdl_window, icon));
@@ -603,6 +602,7 @@ void _glfwSetWindowDecoratedSDL3(_GLFWwindow* window, GLFWbool enabled)
 
 void _glfwSetWindowFloatingSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
+// FIXME: Remove ifdef when multiwindow support is added.
 #ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowAlwaysOnTop(window->sdl3.sdl_window, enabled));
 #endif
@@ -638,6 +638,7 @@ GLFWbool _glfwRawMouseMotionSupportedSDL3(void)
 
 void _glfwShowWindowSDL3(_GLFWwindow* window)
 {
+// Not allowed by android freeform windows
 #ifndef __ANDROID__
     _glfwSdlCheckError(SDL_ShowWindow(window->sdl3.sdl_window));
 #endif
