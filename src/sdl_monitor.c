@@ -52,13 +52,6 @@ static GLFWbool sdl_to_glfw_vidmode(const SDL_DisplayMode* sdl_mode, GLFWvidmode
     return GLFW_TRUE;
 }
 
-static void refresh_current_mode(_GLFWmonitor *monitor) {
-    if (!monitor) return;
-    const SDL_DisplayMode* current_sdl_mode = SDL_GetCurrentDisplayMode(monitor->sdl3.sdl_display_id);
-    _glfwSdlCheckError(current_sdl_mode);
-    sdl_to_glfw_vidmode(current_sdl_mode, &monitor->currentMode);
-}
-
 static void refresh_modes(_GLFWmonitor *monitor) {
     int mode_count = 0;
 
@@ -76,7 +69,8 @@ static void refresh_modes(_GLFWmonitor *monitor) {
         if (monitor->sdl3.sdl_display_modes) SDL_free(monitor->sdl3.sdl_display_modes);
         monitor->sdl3.sdl_display_modes = sdl_modes;
     } else if (!monitor->modes) {
-        // FIXME: Use placeholder, prevents crashes, very wrong. Please troubleshoot and remove this hack.
+        // No modes is indistinguishable from an error return. So programs may crash if we send 0 modes.
+        // This workaround exists primarily for XR environments which return 0 modes.
         GLFWvidmode* res = _glfw_calloc(1, sizeof(GLFWvidmode));
         res->width = 1;
         res->height = 1;
@@ -87,7 +81,18 @@ static void refresh_modes(_GLFWmonitor *monitor) {
 
         monitor->modeCount = 1;
         monitor->modes = res;
+        monitor->sdl3.null_mode = true;
     }
+}
+
+static void refresh_current_mode(_GLFWmonitor *monitor) {
+    if (!monitor) return;
+    // Makes sure the logic for deciding when to go "fullscreen" is still honored
+    if (monitor->sdl3.null_mode) {
+        monitor->currentMode = monitor->modes[0];
+    }
+    const SDL_DisplayMode* current_sdl_mode = SDL_GetCurrentDisplayMode(monitor->sdl3.sdl_display_id);
+    sdl_to_glfw_vidmode(current_sdl_mode, &monitor->currentMode);
 }
 
 static bool check_if_duplicate_display(SDL_DisplayID sdl_display_id) {

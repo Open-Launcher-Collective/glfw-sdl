@@ -66,6 +66,7 @@ typedef struct _GLFWmonitorSDL3
     SDL_DisplayID sdl_display_id;
     // MUST BE SDL_FREE'ED AFTER USE. This is synced in count and order with normal GLFW modes list
     SDL_DisplayMode** sdl_display_modes;
+    bool null_mode; // Whether the monitor is actually using dummy modes due to 0 modes being returned, presumed to be in XR environment.
 } _GLFWmonitorSDL3;
 
 // SDL3-specific per-cursor data
