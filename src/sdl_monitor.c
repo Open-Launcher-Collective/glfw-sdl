@@ -55,10 +55,8 @@ static GLFWbool sdl_to_glfw_vidmode(const SDL_DisplayMode* sdl_mode, GLFWvidmode
 static void refresh_modes(_GLFWmonitor *monitor) {
     int mode_count = 0;
 
-    // If error, skip setting modes, keep the old stuff.
     SDL_DisplayMode** sdl_modes = SDL_GetFullscreenDisplayModes(monitor->sdl3.sdl_display_id, &mode_count);
     if (_glfwSdlCheckError(sdl_modes)) {
-        // We are allowed to have 0 modes yet have a current mode according to windows backend behaviour.
         monitor->modes = _glfw_realloc(monitor->modes, mode_count * sizeof(GLFWvidmode));
         monitor->modeCount = mode_count;
         // GLFW sorts the modes for us in the common API impl, we don't need to sort it.
@@ -69,7 +67,7 @@ static void refresh_modes(_GLFWmonitor *monitor) {
         if (monitor->sdl3.sdl_display_modes) SDL_free(monitor->sdl3.sdl_display_modes);
         monitor->sdl3.sdl_display_modes = sdl_modes;
     } else if (!monitor->modes) {
-        // No modes is indistinguishable from an error return. So programs may crash if we send 0 modes.
+        // No modes is indistinguishable from an error return, so programs may crash if we send 0 modes.
         // This workaround exists primarily for XR environments which return 0 modes.
         GLFWvidmode* res = _glfw_calloc(1, sizeof(GLFWvidmode));
         res->width = 1;
