@@ -1169,7 +1169,8 @@ void _glfwDestroyCursorSDL3(_GLFWcursor* cursor)
 
 void _glfwSetCursorSDL3(_GLFWwindow* window, _GLFWcursor* cursor)
 {
-    // Handled in MOUSE_ENTER/MOUSE_LEAVE events
+    // The rest is handled in MOUSE_ENTER/MOUSE_LEAVE events
+    SDL_DestroyCursor(window->sdl3.window_cursor->sdl3.sdl3_cursor);
     window->sdl3.window_cursor = cursor;
     SDL_SetCursor(cursor->sdl3.sdl3_cursor);
 }
