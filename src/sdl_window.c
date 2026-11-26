@@ -429,12 +429,15 @@ void _glfwDestroyWindowSDL3(_GLFWwindow* window)
 
 void _glfwSetWindowTitleSDL3(_GLFWwindow* window, const char* title)
 {
+// FIXME: Possible on android to edit task icon via Activity.setTaskDescription, remove ifndef when multwindow support is added
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowTitle(window->sdl3.sdl_window, title));
+#endif
 }
 
 void _glfwSetWindowIconSDL3(_GLFWwindow* window, int count, const GLFWimage* images)
 {
-// FIXME: Possible on android to edit task icon via ActivityManager.TaskDescription, remove ifndef when multwindow support is added
+// FIXME: Possible on android to edit task icon via Activity.setTaskDescription, remove ifndef when multwindow support is added
 #ifndef __ANDROID__
     SDL_Surface* icon = glfwImageToSDLSurface(images, SDL_PIXELFORMAT_RGBA32);
     _glfwSdlCheckError(SDL_SetWindowIcon(window->sdl3.sdl_window, icon));
@@ -502,6 +505,7 @@ void _glfwGetWindowPosSDL3(_GLFWwindow* window, int* xpos, int* ypos)
 
 void _glfwSetWindowPosSDL3(_GLFWwindow* window, int xpos, int ypos)
 {
+// TODO: Might be doable by using HiddenApiBypass to reflect into ActivityManager.resizeTask
 #ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowPosition(window->sdl3.sdl_window, xpos, ypos));
 #endif
@@ -514,6 +518,7 @@ void _glfwGetWindowSizeSDL3(_GLFWwindow* window, int* width, int* height)
 
 void _glfwSetWindowSizeSDL3(_GLFWwindow* window, int width, int height)
 {
+// TODO: Might be doable by using HiddenApiBypass to reflect into ActivityManager.resizeTask
 #ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowSize(window->sdl3.sdl_window, width, height));
 #endif
@@ -523,19 +528,25 @@ void _glfwSetWindowSizeLimitsSDL3(_GLFWwindow* window,
                                   int minwidth, int minheight,
                                   int maxwidth, int maxheight)
 {
+// TODO: Might be doable by using HiddenApiBypass to reflect into ActivityManager.resizeTask
+#ifndef __ANDROID__
     int minW = minwidth == GLFW_DONT_CARE ? 0 : minwidth;
     int minH = minheight == GLFW_DONT_CARE ? 0 : minwidth;
     int maxW = maxwidth == GLFW_DONT_CARE ? 0 : maxwidth;
     int maxH = maxheight == GLFW_DONT_CARE ? 0 : maxwidth;
     _glfwSdlCheckError(SDL_SetWindowMinimumSize(window->sdl3.sdl_window, minW, minH));
     _glfwSdlCheckError(SDL_SetWindowMaximumSize(window->sdl3.sdl_window, maxW, maxH));
+#endif
 }
 
 void _glfwSetWindowAspectRatioSDL3(_GLFWwindow* window, int numer, int denom)
 {
+// TODO: Might be doable by using HiddenApiBypass to reflect into ActivityManager.resizeTask
+#ifndef __ANDROID__
     int n = numer == GLFW_DONT_CARE ? 0 : numer;
     int d = denom == GLFW_DONT_CARE ? 0 : denom;
     _glfwSdlCheckError(SDL_SetWindowAspectRatio(window->sdl3.sdl_window, (float) n/d, (float) n/d));
+#endif
 }
 
 void _glfwGetFramebufferSizeSDL3(_GLFWwindow* window, int* width, int* height)
@@ -562,17 +573,26 @@ void _glfwGetWindowContentScaleSDL3(_GLFWwindow* window, float* xscale, float* y
 
 void _glfwIconifyWindowSDL3(_GLFWwindow* window)
 {
+// Not allowed by android freeform windows
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_MinimizeWindow(window->sdl3.sdl_window));
+#endif
 }
 
 void _glfwRestoreWindowSDL3(_GLFWwindow* window)
 {
+// Not allowed by android freeform windows
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_RestoreWindow(window->sdl3.sdl_window));
+#endif
 }
 
 void _glfwMaximizeWindowSDL3(_GLFWwindow* window)
 {
+// TODO: Might be doable by using requestFullscreenMode(), not reliable. Maybe swapping out activities could work?
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_MaximizeWindow(window->sdl3.sdl_window));
+#endif
 }
 
 GLFWbool _glfwWindowMaximizedSDL3(_GLFWwindow* window)
@@ -592,17 +612,23 @@ GLFWbool _glfwFramebufferTransparentSDL3(_GLFWwindow* window)
 
 void _glfwSetWindowResizableSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
+// Not allowed by android freeform windows
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowResizable(window->sdl3.sdl_window, enabled));
+#endif
 }
 
 void _glfwSetWindowDecoratedSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
+// Not allowed by android freeform windows
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowBordered(window->sdl3.sdl_window, enabled));
+#endif
 }
 
 void _glfwSetWindowFloatingSDL3(_GLFWwindow* window, GLFWbool enabled)
 {
-// FIXME: Remove ifdef when multiwindow support is added.
+// FIXME: Doable with WINDOWING_LAYER_NORMAL_APP. Remove ifdef when multiwindow support is added.
 #ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowAlwaysOnTop(window->sdl3.sdl_window, enabled));
 #endif
@@ -623,7 +649,10 @@ float _glfwGetWindowOpacitySDL3(_GLFWwindow* window)
 
 void _glfwSetWindowOpacitySDL3(_GLFWwindow* window, float opacity)
 {
+// TODO: Might be possible on surfaceview
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowOpacity(window->sdl3.sdl_window, opacity));
+#endif
 }
 
 void _glfwSetRawMouseMotionSDL3(_GLFWwindow *window, GLFWbool enabled)
@@ -646,17 +675,26 @@ void _glfwShowWindowSDL3(_GLFWwindow* window)
 
 void _glfwRequestWindowAttentionSDL3(_GLFWwindow* window)
 {
+// Not allowed by android freeform windows
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_FlashWindow(window->sdl3.sdl_window, SDL_FLASH_UNTIL_FOCUSED));
+#endif
 }
 
 void _glfwHideWindowSDL3(_GLFWwindow* window) {
+// Not allowed by android freeform windows
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_HideWindow(window->sdl3.sdl_window));
+#endif
 }
 void _glfwFocusWindowSDL3(_GLFWwindow* window)
 {
+// Not allowed by android freeform windows
+#ifndef __ANDROID__
     _glfwSdlCheckError(SDL_SetWindowFocusable(window->sdl3.sdl_window, true));
     _glfwInputWindowFocus(window,
             _glfwSdlCheckError(SDL_RaiseWindow(window->sdl3.sdl_window)));
+#endif
 }
 
 GLFWbool _glfwWindowFocusedSDL3(_GLFWwindow* window)
