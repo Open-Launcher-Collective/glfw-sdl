@@ -1,0 +1,50 @@
+name: Build
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake libxrandr-dev libxinerama-dev \
+          libxcursor-dev libxi-dev libxext-dev libxkbcommon-dev libwayland-dev \
+          libsdl3-dev wayland-protocols
+
+      - name: Build only SDL3
+        run: |
+          cmake --preset "(CI) Build only SDL3"
+          cmake --build ci-build-only-sdl3 --parallel
+
+      - name: Build with SDL3
+        run: |
+          cmake --preset "(CI) Build with SDL3"
+          cmake --build ci-build-with-sdl3 --parallel
+
+      - name: Upload only SDL3
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-x64-only-sdl3
+          if-no-files-found: error
+          path: |
+            ci-build-only-sdl3/bin/*
+      - name: Check build outputs
+        run: |
+          pwd
+          ls -la ci-build-with-sdl3
+          find ci-build-with-sdl3 -maxdepth 3 -type f
+      - name: Upload with SDL3
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-x64-with-sdl3
+          if-no-files-found: error
+          path: |
+            ci-build-with-sdl3/bin/*
