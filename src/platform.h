@@ -45,6 +45,8 @@
  #include "win32_platform.h"
  #define GLFW_EXPOSE_NATIVE_WIN32
  #define GLFW_EXPOSE_NATIVE_WGL
+#elif defined(_WIN32)
+ #include "win32_platform.h"
 #else
  #define GLFW_WIN32_WINDOW_STATE
  #define GLFW_WIN32_MONITOR_STATE

@@ -11,6 +11,7 @@
         "GLFW_BUILD_EXAMPLES" : "ON",
         "GLFW_BUILD_TESTS" : "ON",
         "BUILD_SHARED_LIBS": "ON",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/bin",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "GLFW_BUILD_SDL3": "ON",
         "GLFW_BUILD_WIN32": "OFF",
@@ -29,6 +30,7 @@
         "GLFW_BUILD_EXAMPLES" : "ON",
         "GLFW_BUILD_TESTS" : "ON",
         "BUILD_SHARED_LIBS": "ON",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/bin",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "GLFW_BUILD_SDL3": "ON"
       }

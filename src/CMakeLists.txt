@@ -13,7 +13,7 @@ if (APPLE)
     target_sources(glfw PRIVATE macos_time.h macos_time.c posix_thread.h
                                 posix_module.c posix_thread.c)
 elseif (WIN32)
-    target_sources(glfw PRIVATE win32_time.h win32_thread.h win32_module.c
+    target_sources(glfw PRIVATE win32_time.h win32_thread.h win32_module.c win32_init.c
                                 win32_time.c win32_thread.c)
 else()
     target_sources(glfw PRIVATE posix_time.h posix_thread.h posix_module.c
@@ -39,7 +39,7 @@ endif()
 
 if (GLFW_BUILD_WIN32)
     target_compile_definitions(glfw PRIVATE _GLFW_WIN32)
-    target_sources(glfw PRIVATE win32_platform.h win32_joystick.h win32_init.c
+    target_sources(glfw PRIVATE win32_platform.h win32_joystick.h
                                 win32_joystick.c win32_monitor.c win32_window.c
                                 wgl_context.c)
 endif()

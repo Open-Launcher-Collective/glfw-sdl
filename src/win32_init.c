@@ -429,7 +429,9 @@ static GLFWbool createHelperWindow(void)
 
    return GLFW_TRUE;
 }
+#endif
 
+#if defined(_WIN32)
 //////////////////////////////////////////////////////////////////////////
 //////                       GLFW internal API                      //////
 //////////////////////////////////////////////////////////////////////////
@@ -599,6 +601,9 @@ BOOL _glfwIsWindows10BuildOrGreaterWin32(WORD build)
     return RtlVerifyVersionInfo(&osvi, mask, cond) == 0;
 }
 
+#endif
+
+#if defined(_GLFW_WIN32)
 GLFWbool _glfwConnectWin32(int platformID, _GLFWplatform* platform)
 {
     const _GLFWplatform win32 =
