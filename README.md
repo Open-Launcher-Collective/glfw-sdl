@@ -1,3 +1,10 @@
+# GLFW-SDL
+
+This is a fork of GLFW with an additional SDL3 backend, primarily intended for use with Minecraft: Java Edition on mobile devices. Other usecases will be supported.
+
+To build with the SDL3 backend, use the `-DGLFW_BUILD_SDL3=ON` flag.
+
+___
 # GLFW
 
 [![Build status](https://github.com/glfw/glfw/actions/workflows/build.yml/badge.svg)](https://github.com/glfw/glfw/actions)
