@@ -2,8 +2,8 @@
   "version": 3,
   "configurePresets": [
     {
-      "name": "Build_SDL3",
-      "displayName": "Build with SDL3 Support",
+      "name": "Build only SDL3",
+      "displayName": "Build with only SDL3 platform",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-sdl3",
       "cacheVariables": {
@@ -21,8 +21,8 @@
       }
     },
     {
-      "name": "Build",
-      "displayName": "Build",
+      "name": "Build with SDL3",
+      "displayName": "Build with SDL3 support",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
