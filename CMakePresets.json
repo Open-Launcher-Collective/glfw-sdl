@@ -5,13 +5,13 @@
       "name": "Build only SDL3",
       "displayName": "Build with only SDL3 platform",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-sdl3",
+      "binaryDir": "${sourceDir}/build-only-sdl3",
       "cacheVariables": {
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build-only-sdl3/bin",
         "CMAKE_BUILD_TYPE": "Debug",
         "GLFW_BUILD_EXAMPLES" : "ON",
         "GLFW_BUILD_TESTS" : "ON",
         "BUILD_SHARED_LIBS": "ON",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/bin",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "GLFW_BUILD_SDL3": "ON",
         "GLFW_BUILD_WIN32": "OFF",
@@ -24,16 +24,66 @@
       "name": "Build with SDL3",
       "displayName": "Build with SDL3 support",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build",
+      "binaryDir": "${sourceDir}/build-with-sdl3",
       "cacheVariables": {
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build-with-sdl3/bin",
         "CMAKE_BUILD_TYPE": "Debug",
         "GLFW_BUILD_EXAMPLES" : "ON",
         "GLFW_BUILD_TESTS" : "ON",
         "BUILD_SHARED_LIBS": "ON",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/bin",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "GLFW_BUILD_SDL3": "ON"
       }
+    },
+    {
+      "name": "(CI) Build only SDL3",
+      "displayName": "Build with only SDL3 platform, for CI",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/ci-build-only-sdl3",
+      "cacheVariables": {
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/ci-build-only-sdl3/bin",
+        "CMAKE_BUILD_TYPE": "Release",
+        "GLFW_BUILD_EXAMPLES" : "OFF",
+        "GLFW_BUILD_TESTS" : "OFF",
+        "BUILD_SHARED_LIBS": "ON",
+        "GLFW_BUILD_SDL3": "ON",
+        "GLFW_BUILD_WIN32": "OFF",
+        "GLFW_BUILD_COCOA": "OFF",
+        "GLFW_BUILD_X11": "OFF",
+        "GLFW_BUILD_WAYLAND": "OFF"
+      }
+    },
+    {
+      "name": "(CI) Build with SDL3",
+      "displayName": "Build with SDL3 support, for CI",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/ci-build-with-sdl3",
+      "cacheVariables": {
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/ci-build-with-sdl3/bin",
+        "CMAKE_BUILD_TYPE": "Release",
+        "GLFW_BUILD_EXAMPLES" : "OFF",
+        "GLFW_BUILD_TESTS" : "OFF",
+        "BUILD_SHARED_LIBS": "ON",
+        "GLFW_BUILD_SDL3": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "Build only SDL3",
+      "configurePreset": "Build only SDL3"
+    },
+    {
+      "name": "Build with SDL3",
+      "configurePreset": "Build with SDL3"
+    },
+    {
+      "name": "(CI) Build only SDL3",
+      "configurePreset": "(CI) Build only SDL3"
+    },
+    {
+      "name": "(CI) Build with SDL3",
+      "configurePreset": "(CI) Build with SDL3"
     }
   ]
 }
