@@ -285,7 +285,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if (GLFW_BUILD_SDL3)
-    find_package(SDL3 REQUIRED)
+    find_package(SDL3 QUIET)
 
     if (NOT TARGET SDL3::SDL3)
         set(SDL_SHARED ON CACHE BOOL "Build SDL as a shared library")
