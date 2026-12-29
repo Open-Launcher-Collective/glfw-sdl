@@ -4,6 +4,8 @@ This is a fork of GLFW with an additional SDL3 backend, primarily intended for u
 
 To build with the SDL3 backend, use the `-DGLFW_BUILD_SDL3=ON` flag.
 
+An additional environment variable was added `GLFWSDL_FLOOR_CURSOR_POSITION_ON_CURSORPOS_CALLBACK_LIKE_WINDOWS_DOES_JOHN_HYPIXEL` which floors values given to callback `glfwSetCursorPosCallback()` to accommodate badly written anticheats. This does not affect `glfwGetCursorPos()`.
+
 ___
 # GLFW
 
